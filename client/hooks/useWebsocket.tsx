@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef, useCallback, useState } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { pushIncomingAtom } from '../state/websocketAtoms';
 import {
@@ -38,11 +38,12 @@ function createMessageId() {
 }
 
 const websocketUrl = getProxiedUrl(window.location.origin);
-let reconnectInterval = 1000; // Initial delay in milliseconds
+const initialReconnectInterval = 1000;
 const maxReconnectInterval = 30000; // Maximum delay in milliseconds
 
 export function useWebsocket(roomId: string) {
   const wsRef = useRef<WebSocket | null>(null);
+  const [connectionStatus, setConnectionStatus] = useState<number>(WebSocket.CLOSED);
   const user = useAtomValue(userAtom);
   const setPushIncoming = useSetAtom(pushIncomingAtom);
   const setRoomMembers = useSetAtom(roomMembersAtom);
@@ -86,7 +87,7 @@ export function useWebsocket(roomId: string) {
           setHandSize(syncMessage.handSize);
           if (syncMessage.playerBets) {
             setPlayerBets(syncMessage.playerBets);
-            setCurrentUserBet(syncMessage.playerBets[user?.id ?? ''] ?? null);
+            setCurrentUserBet(syncMessage.playerBets[user?.id ?? ''] ?? 0);
           }
           setPlayerHand((prev) => applyHandMessage(prev, user?.id, syncMessage));
           break;
@@ -149,65 +150,6 @@ export function useWebsocket(roomId: string) {
     ]
   );
 
-  const connectWebsocket = useCallback(() => {
-    const client = hc<appType>(websocketUrl);
-    // Typing is weird here, but it works
-    const ws: WebSocket = (client.ws.initiate as any).$ws(0);
-    wsRef.current = ws;
-
-    ws.onopen = () => {
-      // This will either join an existing unstarted room or a started room
-      // If we join a started room we should expect a GameStateSync message that will get handled above
-      send({ type: MessageType.Join, roomId });
-    };
-
-    ws.onmessage = (evt: MessageEvent<string>) => {
-      try {
-        const parsed = JSON.parse(evt.data) as IncomingMessage;
-        console.debug('Received websocket message', parsed);
-        // Basic validation: must have type
-        if (!parsed || typeof parsed.type !== 'string') {
-          console.warn('Malformed incoming message (missing type)', parsed);
-          return;
-        }
-        handleMessage(parsed);
-      } catch (err) {
-        console.warn('Failed to parse websocket message', err);
-      }
-    };
-
-    ws.onerror = (err: any) => {
-      console.warn('Websocket error', err);
-    };
-
-    ws.onclose = (e: CloseEvent) => {
-      // noop for now
-      console.debug('Websocket closed.');
-      // ws.close();
-      if (e.reason === 'retry') {
-        setTimeout(() => {
-          connectWebsocket();
-        }, reconnectInterval);
-        reconnectInterval = Math.min(reconnectInterval * 2, maxReconnectInterval); // Exponential backoff
-      }
-    };
-
-    return () => {
-      try {
-        ws.close(1000, 'retry');
-      } catch (e) {}
-      wsRef.current = null;
-    };
-  }, [roomId, handleMessage]);
-
-  useEffect(() => {
-    const disconnect = connectWebsocket();
-
-    return () => {
-      disconnect();
-    };
-  }, [connectWebsocket]);
-
   const send = useCallback(
     (message: ClientOutgoingMessage) => {
       if (wsRef.current?.readyState !== WebSocket.OPEN) {
@@ -234,7 +176,90 @@ export function useWebsocket(roomId: string) {
     [user, roomId]
   );
 
-  return { send, connectionStatus: wsRef.current?.readyState || WebSocket.CLOSED };
+  useEffect(() => {
+    let disposed = false;
+    let reconnectAttempts = 0;
+    let reconnectTimer: number | undefined;
+
+    const scheduleReconnect = () => {
+      if (disposed) return;
+      const delay = Math.min(
+        initialReconnectInterval * 2 ** reconnectAttempts,
+        maxReconnectInterval
+      );
+      reconnectAttempts += 1;
+      reconnectTimer = window.setTimeout(connect, delay);
+    };
+
+    const connect = () => {
+      if (disposed) return;
+
+      try {
+        const client = hc<appType>(websocketUrl);
+        // Typing is weird here, but it works
+        const ws: WebSocket = (client.ws.initiate as any).$ws(0);
+        wsRef.current = ws;
+        setConnectionStatus(ws.readyState);
+
+        ws.onopen = () => {
+          if (disposed || wsRef.current !== ws) return;
+          reconnectAttempts = 0;
+          setConnectionStatus(WebSocket.OPEN);
+          // Joining again restores this tab to the room after a disconnect.
+          send({ type: MessageType.Join, roomId });
+        };
+
+        ws.onmessage = (evt: MessageEvent<string>) => {
+          if (disposed || wsRef.current !== ws) return;
+          try {
+            const parsed = JSON.parse(evt.data) as IncomingMessage;
+            console.debug('Received websocket message', parsed);
+            // Basic validation: must have type
+            if (!parsed || typeof parsed.type !== 'string') {
+              console.warn('Malformed incoming message (missing type)', parsed);
+              return;
+            }
+            handleMessage(parsed);
+          } catch (err) {
+            console.warn('Failed to parse websocket message', err);
+          }
+        };
+
+        ws.onerror = (err: Event) => {
+          console.warn('Websocket error', err);
+        };
+
+        ws.onclose = () => {
+          console.debug('Websocket closed.');
+          if (wsRef.current === ws) {
+            wsRef.current = null;
+            setConnectionStatus(WebSocket.CLOSED);
+          }
+          // Unexpected closes reconnect. Cleanup sets disposed first, so it
+          // never starts a replacement socket after unmount or room change.
+          scheduleReconnect();
+        };
+      } catch (err) {
+        console.warn('Failed to create websocket connection', err);
+        setConnectionStatus(WebSocket.CLOSED);
+        scheduleReconnect();
+      }
+    };
+
+    connect();
+
+    return () => {
+      disposed = true;
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
+      const ws = wsRef.current;
+      wsRef.current = null;
+      if (ws && ws.readyState < WebSocket.CLOSING) {
+        ws.close(1000, 'component unmounted');
+      }
+    };
+  }, [handleMessage, roomId, send]);
+
+  return { send, connectionStatus };
 }
 
 export default useWebsocket;
