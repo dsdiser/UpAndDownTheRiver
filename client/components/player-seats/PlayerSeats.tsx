@@ -17,7 +17,7 @@ import { gameStateAtom } from '../../state/gameStateAtom';
 import { WebsocketContext } from '../../context/WebsocketContext';
 import { MessageType } from '../../../types/messages';
 import { allPlayingCards } from '../../types/cards';
-import { ChevronDown, ChevronUp, Play } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Play } from 'lucide-react';
 
 interface PlayerSeatsProps {}
 
@@ -157,7 +157,11 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
                 disabled={currentUserSubmittedBet || currentUserBet === null || currentUserBet === undefined}
                 aria-label={currentUserSubmittedBet ? 'Bet submitted' : 'Submit bet'}
               >
-                <Play className={styles.playBetIcon} aria-hidden="true" />
+                {currentUserSubmittedBet ? (
+                  <Check className={styles.playBetIcon} aria-hidden="true" />
+                ) : (
+                  <Play className={styles.playBetIcon} aria-hidden="true" />
+                )}
               </button>
             </div>
           ) : currentTrick.length > 0 && (() => {
