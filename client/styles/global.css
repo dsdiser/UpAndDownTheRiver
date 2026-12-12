@@ -1,4 +1,13 @@
+@font-face {
+  font-family: 'WarioWare Inc';
+  src: url('/fonts/Wariowareinc-BWWdn.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root {
+  font-family: 'WarioWare Inc', 'Courier New', monospace;
   color-scheme: light dark;
   color: rgba(255, 255, 255, 0.87);
   background-color: #242424;
@@ -21,6 +30,7 @@ a:hover {
 }
 
 body {
+  font-family: 'WarioWare Inc', 'Courier New', monospace;
   margin: 0;
   display: flex;
   place-items: center;
