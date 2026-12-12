@@ -26,6 +26,7 @@
     "@vitejs/plugin-react": "^6.0.1",
     "hono": "^4.12.9",
     "jotai": "^2.19.0",
+    "lucide-react": "^1.90.0",
     "motion": "^12.38.0",
     "ogl": "^1.0.11",
     "random-js": "^2.1.0",

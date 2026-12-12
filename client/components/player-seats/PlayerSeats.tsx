@@ -17,6 +17,7 @@ import { gameStateAtom } from '../../state/gameStateAtom';
 import { WebsocketContext } from '../../context/WebsocketContext';
 import { MessageType } from '../../../types/messages';
 import { allPlayingCards } from '../../types/cards';
+import { Play } from 'lucide-react';
 
 interface PlayerSeatsProps {}
 
@@ -34,6 +35,8 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
   const setCurrentUserBet = useSetAtom(currentUserBetAtom);
   const currentUserId = currentUser?.id;
   const isBettingPhase = gameState === GameState.Betting;
+  const currentUserSubmittedBet =
+    currentUserId !== undefined && playerBets[currentUserId] !== null && playerBets[currentUserId] !== undefined;
 
   const onBetChange = useCallback(
     (newBet: number) => {
@@ -69,14 +72,12 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
     const member = memberMap.get(playerId);
     const seatHandSize = playerHandSizes[playerId] ?? 0;
     const bet = playerBets[playerId];
-    const hasSubmittedBet = isLocalPlayer && bet !== null && bet !== undefined;
     const score = scores[playerId] ?? 0;
-    const showBettingInput = isBettingPhase && isLocalPlayer && seatHandSize > 0;
 
     return (
       <div
         key={`seat-${seatNumber}`}
-        className={`${styles.seat} ${showBettingInput ? styles.bettingSeat : ''}`}
+        className={styles.seat}
         data-seat={seatNumber}
       >
         <div className={styles.avatarContainer}>
@@ -85,37 +86,15 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
 
         <div className={styles.playerInfo}>
           <div className={styles.playerName}>{isLocalPlayer ? 'You' : `Player ${seatNumber}`}</div>
-          {showBettingInput ? (
-            <div className={styles.bettingInput}>
-              <div className={styles.bettingPrompt}>How many hands?</div>
-              <input
-                type="number"
-                className={styles.betNumberInput}
-                min="0"
-                max={seatHandSize}
-                value={currentUserBet ?? ''}
-                onChange={(e) => onBetChange(parseInt(e.target.value) || 0)}
-                placeholder="0"
-              />
-              <button
-                className={`${styles.submitBetButton} ${hasSubmittedBet ? styles.submittedBetButton : ''}`}
-                onClick={onBetSubmit}
-                disabled={hasSubmittedBet || currentUserBet === null || currentUserBet === undefined}
-              >
-                {hasSubmittedBet ? 'Submitted' : 'Submit'}
-              </button>
-            </div>
-          ) : (
-            <div className={styles.stats}>
-              {seatHandSize > 0 && (
-                <span className={styles.stat}>
-                  {seatHandSize} card{seatHandSize !== 1 ? 's' : ''}
-                </span>
-              )}
-              <span className={styles.stat}>Score: {score}</span>
-              {bet !== null && bet !== undefined && <span className={styles.stat}>Bet: {bet}</span>}
-            </div>
-          )}
+          <div className={styles.stats}>
+            {seatHandSize > 0 && (
+              <span className={styles.stat}>
+                {seatHandSize} card{seatHandSize !== 1 ? 's' : ''}
+              </span>
+            )}
+            <span className={styles.stat}>Score: {score}</span>
+            {bet !== null && bet !== undefined && <span className={styles.stat}>Bet: {bet}</span>}
+          </div>
         </div>
       </div>
     );
@@ -127,14 +106,47 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
         {activePlayers.map((player, index) => renderSeat(player, index + 1))}
       </div>
 
-      <div className={styles.center} aria-live="polite" aria-label="Most recently played card">
-        {currentTrick.length > 0 && (() => {
+      <div className={styles.center} aria-live="polite" aria-label="Raft play area">
+        <div className={styles.raft}>
+          <div className={styles.raftPlanks} aria-hidden="true">
+            {Array.from({ length: 5 }, (_, index) => (
+              <span className={styles.raftPlank} key={index} />
+            ))}
+          </div>
+          <div className={styles.raftCrossbar} aria-hidden="true" />
+          <div className={styles.raftCrossbarBottom} aria-hidden="true" />
+          <span className={`${styles.raftRope} ${styles.raftRopeLeft}`} aria-hidden="true" />
+          <span className={`${styles.raftRope} ${styles.raftRopeRight}`} aria-hidden="true" />
+          {isBettingPhase && (playerHandSizes[currentUserId ?? ''] ?? 0) > 0 ? (
+            <div className={styles.raftBetControls}>
+              <input
+                id="raft-bet-input"
+                type="number"
+                className={styles.raftBetInput}
+                min="0"
+                max={handSize}
+                value={currentUserBet ?? ''}
+                onChange={(e) => onBetChange(parseInt(e.target.value) || 0)}
+                aria-label="Number of tricks you predict winning"
+              />
+              <button
+                type="button"
+                className={`${styles.playBetButton} ${currentUserSubmittedBet ? styles.playBetSubmitted : ''}`}
+                onClick={onBetSubmit}
+                disabled={currentUserSubmittedBet || currentUserBet === null || currentUserBet === undefined}
+                aria-label={currentUserSubmittedBet ? 'Bet submitted' : 'Submit bet'}
+              >
+                <Play className={styles.playBetIcon} aria-hidden="true" />
+              </button>
+            </div>
+          ) : currentTrick.length > 0 && (() => {
           const lastPlayed = currentTrick[currentTrick.length - 1];
           const card = allPlayingCards.find(({ face }) => face === lastPlayed.card);
           return card ? (
             <img className={styles.lastPlayedCard} src={card.imagePath} alt={`${lastPlayed.card} played`} />
           ) : null;
-        })()}
+          })()}
+        </div>
       </div>
     </div>
   );
