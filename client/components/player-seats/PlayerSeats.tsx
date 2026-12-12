@@ -17,7 +17,7 @@ import { gameStateAtom } from '../../state/gameStateAtom';
 import { WebsocketContext } from '../../context/WebsocketContext';
 import { MessageType } from '../../../types/messages';
 import { allPlayingCards } from '../../types/cards';
-import { Play } from 'lucide-react';
+import { ChevronDown, ChevronUp, Play } from 'lucide-react';
 
 interface PlayerSeatsProps {}
 
@@ -123,12 +123,33 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
                 id="raft-bet-input"
                 type="number"
                 className={styles.raftBetInput}
+                disabled={currentUserSubmittedBet}
                 min="0"
                 max={handSize}
                 value={currentUserBet ?? ''}
                 onChange={(e) => onBetChange(parseInt(e.target.value) || 0)}
                 aria-label="Number of tricks you predict winning"
               />
+              <div className={styles.betStepper} aria-label="Adjust predicted tricks">
+                <button
+                  type="button"
+                  className={styles.betStepButton}
+                  onClick={() => onBetChange((currentUserBet ?? 0) + 1)}
+                  disabled={currentUserSubmittedBet || (currentUserBet ?? 0) >= handSize}
+                  aria-label="Increase predicted tricks"
+                >
+                  <ChevronUp aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className={styles.betStepButton}
+                  onClick={() => onBetChange((currentUserBet ?? 0) - 1)}
+                  disabled={currentUserSubmittedBet || (currentUserBet ?? 0) <= 0}
+                  aria-label="Decrease predicted tricks"
+                >
+                  <ChevronDown aria-hidden="true" />
+                </button>
+              </div>
               <button
                 type="button"
                 className={`${styles.playBetButton} ${currentUserSubmittedBet ? styles.playBetSubmitted : ''}`}
