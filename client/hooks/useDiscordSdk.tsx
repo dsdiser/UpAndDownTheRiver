@@ -19,6 +19,21 @@ export enum Status {
 
 const generateInstanceId = () => Math.random().toString(36).substring(2, 6).toUpperCase();
 const generateUserId = () => (Math.floor(Math.random() * 9000) + 1000).toString();
+const MOCK_USER_ID_KEY = 'up-and-down-the-river:mock-user-id';
+
+const getMockUserId = () => {
+  try {
+    const storedId = window.sessionStorage.getItem(MOCK_USER_ID_KEY);
+    if (storedId && /^\d{4}$/.test(storedId)) return storedId;
+
+    const userId = generateUserId();
+    window.sessionStorage.setItem(MOCK_USER_ID_KEY, userId);
+    return userId;
+  } catch {
+    // Storage can be unavailable in restricted or embedded browser contexts.
+    return generateUserId();
+  }
+};
 
 export const setInstanceIdInUrl = (instanceId: string) => {
   const url = new URL(window.location.href);
@@ -57,7 +72,7 @@ interface DiscordContextValue {
 }
 
 const MOCK_USER: User = {
-  id: generateUserId(),
+  id: getMockUserId(),
   username: 'Unauthed User',
   discriminator: '0001',
   public_flags: 0,
