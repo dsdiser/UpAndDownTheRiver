@@ -10,19 +10,12 @@ interface WaitingPlayersProps {
 export const WaitingPlayers: React.FC<WaitingPlayersProps> = ({ players }) => {
   return (
     <section className={styles.waitingSection}>
-      <div className={styles.waitingHeader}>
-        <div>
-          <h3>Late joiners</h3>
-          <p>These players joined while the round was already in progress.</p>
-        </div>
-        <span className={styles.waitingBadge}>Waiting for next round</span>
-      </div>
+      <h3 className={styles.waitingHeader}>Late joiners</h3>
 
       <div className={styles.waitingAvatars}>
         {players.map((member) => (
           <div key={member.id} className={styles.waitingAvatarCard}>
             <Avatar userId={member.id} avatar={member.avatar ?? null} />
-            <div className={styles.waitingLabel}>Waiting</div>
           </div>
         ))}
       </div>
