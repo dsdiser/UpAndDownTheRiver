@@ -15,6 +15,7 @@
 }
 
 .center {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -22,6 +23,14 @@
   border: 10px solid rgba(0, 0, 0, 0.1);
   border-radius: 12px;
   min-height: 100px;
+}
+
+.lastPlayedCard {
+  display: block;
+  height: 110px;
+  max-width: 76px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.35));
 }
 
 /* Seat card styling */

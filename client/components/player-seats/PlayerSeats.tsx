@@ -10,17 +10,20 @@ import {
   handSizeAtom,
   playerBetsAtom,
   playerHandSizesAtom,
+  currentTrickAtom,
   scoresAtom,
 } from '../../state/gameAtoms';
 import { gameStateAtom } from '../../state/gameStateAtom';
 import { WebsocketContext } from '../../context/WebsocketContext';
 import { MessageType } from '../../../types/messages';
+import { allPlayingCards } from '../../types/cards';
 
 interface PlayerSeatsProps {}
 
 const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
   const roomMembers = useAtomValue(roomMembersAtom);
   const playerHandSizes = useAtomValue(playerHandSizesAtom);
+  const currentTrick = useAtomValue(currentTrickAtom);
   const playerBets = useAtomValue(playerBetsAtom);
   const scores = useAtomValue(scoresAtom);
   const currentUser = useAtomValue(userAtom);
@@ -124,8 +127,15 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
         {activePlayers.map((player, index) => renderSeat(player, index + 1))}
       </div>
 
-      {/* Central area - reserved for future use (cards, game info, etc) */}
-      <div className={styles.center}>{/* Placeholder for central game area */}</div>
+      <div className={styles.center} aria-live="polite" aria-label="Most recently played card">
+        {currentTrick.length > 0 && (() => {
+          const lastPlayed = currentTrick[currentTrick.length - 1];
+          const card = allPlayingCards.find(({ face }) => face === lastPlayed.card);
+          return card ? (
+            <img className={styles.lastPlayedCard} src={card.imagePath} alt={`${lastPlayed.card} played`} />
+          ) : null;
+        })()}
+      </div>
     </div>
   );
 };
