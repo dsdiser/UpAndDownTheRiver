@@ -31,6 +31,7 @@ import {
   handSizeAtom,
 } from '../state/gameAtoms';
 import { getProxiedUrl } from '../utils/url-proxy';
+import { applyHandMessage } from './websocket-hand-state';
 
 function createMessageId() {
   return Math.random().toString(36).substring(2) + Date.now().toString(36);
@@ -87,8 +88,8 @@ export function useWebsocket(roomId: string) {
             setPlayerBets(syncMessage.playerBets);
             setCurrentUserBet(syncMessage.playerBets[user?.id ?? ''] ?? null);
           }
-          if (syncMessage.playerHands && user) {
-            setPlayerHand(syncMessage.playerHands[user.id] ?? []);
+          if (syncMessage.playerHands) {
+            setPlayerHand((prev) => applyHandMessage(prev, user?.id, syncMessage));
           }
           break;
         case MessageType.CardPlayed:
@@ -105,13 +106,7 @@ export function useWebsocket(roomId: string) {
           if (playedMessage.activePlayerId !== null) {
             setActivePlayerId(playedMessage.activePlayerId);
           }
-          if (user?.id === playedMessage.userId) {
-            setPlayerHand((prev) => {
-              const index = prev.indexOf(playedMessage.card);
-              if (index === -1) return prev;
-              return [...prev.slice(0, index), ...prev.slice(index + 1)];
-            });
-          }
+          setPlayerHand((prev) => applyHandMessage(prev, user?.id, playedMessage));
           break;
         case MessageType.BetPlaced:
           const betMessage = parsedMessage as BetPlacedMessage;
