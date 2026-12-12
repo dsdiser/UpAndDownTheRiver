@@ -5,11 +5,11 @@ Prioritized items from the repository review. Check items off as they are comple
 ## High priority
 
 - [x] **Keep other players’ cards private.** Game-state sync now carries only the recipient's hand and is sent separately to each room member.
-- [ ] **Resolve tricks and update scores.** Card play advances through a fixed turn order, but the server does not choose a trick winner, clear the trick, or update scores. Define the scoring rules and add game-loop tests. See `worker/room-do.ts:201`.
+- [x] **Resolve tricks and update scores.** The server resolves each trick, gives the winner the next lead, scores each completed round, and syncs a per-round history. See `SCORING_IMPLEMENTATION_PLAN.md` and `worker/tests/scoring.test.ts`.
 - [x] **Reshuffle between rounds.** Each completed round now starts from a fresh deck shuffled with a round-specific seed, preventing the draw pile from shrinking across rounds.
 - [ ] **Handle reconnects and departures without duplicate seats or stuck turns.** A rejoining user can be added again under a new socket, and a departed player is removed from turn order only when a new player joins at a round boundary. Deduplicate membership by user and define how to handle players leaving mid-game. See `worker/room-do.ts:323` and `worker/helpers/room-do-helpers.ts:288`.
 - [x] **Repair WebSocket reconnect lifecycle.** Unexpected closes now reconnect with bounded exponential backoff; cleanup cancels retries and prevents a replacement socket after unmount or room change.
-- [ ] **Validate identity and card legality on the server.** Messages trust their client-supplied `userId`, and legal-card rules are enforced only in the client UI. Bind identity to the socket and validate each move against authoritative game state. See `worker/room-do.ts:177`.
+- [ ] **Bind player identity to the server-side socket.** Card legality is now checked against authoritative hands, trick state, and trump, but messages still trust their client-supplied `userId`. Bind identity to the socket before handling moves. See `worker/room-do.ts:197`.
 
 ## Medium priority
 

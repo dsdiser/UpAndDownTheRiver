@@ -10,8 +10,10 @@ import {
   handSizeAtom,
   playerBetsAtom,
   playerHandSizesAtom,
-  currentTrickAtom,
+  lastPlayedCardAtom,
   scoresAtom,
+  roundTricksWonAtom,
+  roundHistoryAtom,
 } from '../../state/gameAtoms';
 import { gameStateAtom } from '../../state/gameStateAtom';
 import { WebsocketContext } from '../../context/WebsocketContext';
@@ -24,9 +26,11 @@ interface PlayerSeatsProps {}
 const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
   const roomMembers = useAtomValue(roomMembersAtom);
   const playerHandSizes = useAtomValue(playerHandSizesAtom);
-  const currentTrick = useAtomValue(currentTrickAtom);
+  const lastPlayedCard = useAtomValue(lastPlayedCardAtom);
   const playerBets = useAtomValue(playerBetsAtom);
   const scores = useAtomValue(scoresAtom);
+  const roundTricksWon = useAtomValue(roundTricksWonAtom);
+  const roundHistory = useAtomValue(roundHistoryAtom);
   const currentUser = useAtomValue(userAtom);
   const gameState = useAtomValue(gameStateAtom);
   const currentUserBet = useAtomValue(currentUserBetAtom);
@@ -93,6 +97,7 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
               </span>
             )}
             <span className={styles.stat}>Score: {score}</span>
+            <span className={styles.stat}>Tricks won: {roundTricksWon[playerId] ?? 0}</span>
             {bet !== null && bet !== undefined && <span className={styles.stat}>Bet: {bet}</span>}
           </div>
         </div>
@@ -164,15 +169,46 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
                 )}
               </button>
             </div>
-          ) : currentTrick.length > 0 && (() => {
-          const lastPlayed = currentTrick[currentTrick.length - 1];
-          const card = allPlayingCards.find(({ face }) => face === lastPlayed.card);
+          ) : lastPlayedCard && (() => {
+          const card = allPlayingCards.find(({ face }) => face === lastPlayedCard.card);
           return card ? (
-            <img className={styles.lastPlayedCard} src={card.imagePath} alt={`${lastPlayed.card} played`} />
+            <img className={styles.lastPlayedCard} src={card.imagePath} alt={`${lastPlayedCard.card} played`} />
           ) : null;
           })()}
         </div>
       </div>
+
+      {roundHistory.length > 0 && (
+        <details className={styles.scoreHistory}>
+          <summary>Round score history ({roundHistory.length})</summary>
+          <div className={styles.scoreHistoryRows}>
+            {[...roundHistory].reverse().map((round) => (
+              <section className={styles.scoreHistoryRound} key={round.roundNumber}>
+                <h3>Round {round.roundNumber}</h3>
+                <div className={styles.scoreHistoryPlayers}>
+                  {Object.entries(round.playerScores).map(([playerId, result]) => {
+                    const playerIndex = activePlayers.findIndex((player) => player.id === playerId);
+                    const playerName = playerId === currentUserId
+                      ? 'You'
+                      : playerIndex >= 0 ? `Player ${playerIndex + 1}` : 'Player';
+                    return (
+                      <div className={styles.scoreHistoryEntry} key={playerId}>
+                        <strong>{playerName}</strong>
+                        <span>Bet {result.bet} · Won {result.tricksWon}</span>
+                        <span>
+                          +{result.roundPoints} ({result.trickPoints} tricks
+                          {result.exactBetBonus > 0 ? ` + ${result.exactBetBonus} exact bet` : ''})
+                        </span>
+                        <span>Total {result.cumulativeScore}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
+        </details>
+      )}
     </div>
   );
 };

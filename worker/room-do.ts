@@ -18,10 +18,14 @@ import {
   buildInitialGameState,
   buildGameStateSyncMessage,
   buildCardPlayedMessage,
+  buildTrickResolvedMessage,
   buildBetPlacedMessage,
   isString,
   isRoundComplete,
   dealCardsForRound,
+  isLegalCardPlay,
+  resolveTrickWinner,
+  applyRoundScore,
   GAME_STATE_KEY_PREFIX,
 } from './helpers/room-do-helpers';
 import { GameState } from '../client/types/gameState';
@@ -85,8 +89,14 @@ export class RoomDO implements DurableObjectClass {
     if (this.roomStates.has(roomId)) return this.roomStates.get(roomId)!;
     const state = await this.state.storage.get<RoomGameState>(gameStateKey(roomId));
     if (!state) return null;
-    this.roomStates.set(roomId, state);
-    return state;
+    const restoredState: RoomGameState = {
+      ...state,
+      roundStartingPlayerId: state.roundStartingPlayerId ?? state.turnOrder[0] ?? null,
+      roundTricksWon: state.roundTricksWon ?? Object.fromEntries(state.turnOrder.map((id) => [id, 0])),
+      roundHistory: state.roundHistory ?? [],
+    };
+    this.roomStates.set(roomId, restoredState);
+    return restoredState;
   }
 
   private async saveRoomGameState(roomId: string, gameState: RoomGameState): Promise<void> {
@@ -133,6 +143,7 @@ export class RoomDO implements DurableObjectClass {
 
     const gameState = await this.getRoomGameState(roomId);
     if (!gameState) return;
+    if (!gameState.turnOrder.includes(userId)) return;
 
     // Only accept bets during betting phase
     if (gameState.phase !== GameState.Betting) {
@@ -140,8 +151,13 @@ export class RoomDO implements DurableObjectClass {
       return;
     }
 
-    // Validate bet is within range
-    if (bet < 0 || bet > gameState.handSize) {
+    if (gameState.playerBets[userId] !== null && gameState.playerBets[userId] !== undefined) {
+      console.warn(`Player ${userId} already submitted a bet for this round`);
+      return;
+    }
+
+    // Validate a single integer bet within the current hand size.
+    if (!Number.isInteger(bet) || bet < 0 || bet > gameState.handSize) {
       console.warn(`Invalid bet amount: ${bet} (valid range: 0-${gameState.handSize})`);
       return;
     }
@@ -150,14 +166,14 @@ export class RoomDO implements DurableObjectClass {
     gameState.playerBets[userId] = bet;
 
     // Check if all bets are placed
-    const allBetsPlaced = gameState.turnOrder.every(
-      (playerId) => gameState.playerBets[playerId] !== null
+    const allBetsPlaced = gameState.turnOrder.every((playerId) =>
+      Number.isInteger(gameState.playerBets[playerId])
     );
 
     // If all bets are placed, transition to playing phase
     if (allBetsPlaced) {
       gameState.phase = GameState.PlayingTricks;
-      gameState.activePlayerId = gameState.turnOrder[0]; // First player starts
+      gameState.activePlayerId = gameState.roundStartingPlayerId;
     }
 
     // Save the updated state
@@ -181,16 +197,18 @@ export class RoomDO implements DurableObjectClass {
     const gameState = await this.getRoomGameState(roomId);
     if (!gameState) return;
 
-    // Cannot play cards during betting phase
-    if (gameState.phase === GameState.Betting) {
-      console.warn('Attempted to play card during betting phase');
+    if (gameState.phase !== GameState.PlayingTricks) {
+      console.warn('Attempted to play a card outside the playing phase');
       return;
     }
 
     if (gameState.activePlayerId !== userId) return;
     const hand = gameState.playerHands[userId] || [];
     const cardIndex = hand.indexOf(card);
-    if (cardIndex === -1) return;
+    if (cardIndex === -1 || !isLegalCardPlay(hand, gameState.currentTrick, card, gameState.trumpCard)) {
+      console.warn(`Rejected illegal card play from ${userId}`);
+      return;
+    }
 
     const playedCard: PlayedCard = {
       userId,
@@ -201,12 +219,35 @@ export class RoomDO implements DurableObjectClass {
     gameState.currentTrick = [...gameState.currentTrick, playedCard];
     gameState.playedCards = [...gameState.playedCards, playedCard];
 
-    const currentIndex = gameState.turnOrder.indexOf(userId);
-    const nextIndex = (currentIndex + 1) % gameState.turnOrder.length;
-    gameState.activePlayerId = gameState.turnOrder[nextIndex];
+    const completedTrick = gameState.currentTrick.length === gameState.turnOrder.length;
+    let trickWinnerId: string | null = null;
+    if (completedTrick) {
+      const winner = resolveTrickWinner(gameState.currentTrick, gameState.trumpCard);
+      if (!winner) return;
+      trickWinnerId = winner.userId;
+      gameState.roundTricksWon[trickWinnerId] = (gameState.roundTricksWon[trickWinnerId] ?? 0) + 1;
+      gameState.currentTrick = [];
+      gameState.activePlayerId = trickWinnerId;
+    } else {
+      const currentIndex = gameState.turnOrder.indexOf(userId);
+      const nextIndex = (currentIndex + 1) % gameState.turnOrder.length;
+      gameState.activePlayerId = gameState.turnOrder[nextIndex];
+    }
+
+    const playedMessage = buildCardPlayedMessage(roomId, gameState, playedCard,
+      completedTrick ? gameState.playedCards.slice(-gameState.turnOrder.length) : gameState.currentTrick);
+    const trickResolvedMessage = completedTrick && trickWinnerId
+      ? buildTrickResolvedMessage(roomId, playedMessage.trick, trickWinnerId, gameState.roundTricksWon)
+      : null;
+
+    const broadcastPlayedAndResolution = () => {
+      this.broadcast(roomId, JSON.stringify(playedMessage));
+      if (trickResolvedMessage) this.broadcast(roomId, JSON.stringify(trickResolvedMessage));
+    };
 
     // Check if round is complete (all hands are empty)
     if (isRoundComplete(gameState)) {
+      applyRoundScore(gameState);
       const currentMembers = this.listMembers(roomId);
       const nextRoundState = dealCardsForRound(gameState, currentMembers);
 
@@ -214,6 +255,7 @@ export class RoomDO implements DurableObjectClass {
         // Game has ended (going down the river and hand size was 1)
         gameState.phase = GameState.GameEnded;
         await this.saveRoomGameState(roomId, gameState);
+        broadcastPlayedAndResolution();
         this.syncRoomGameState(roomId, gameState);
         return;
       }
@@ -221,9 +263,7 @@ export class RoomDO implements DurableObjectClass {
       // Deal new round
       await this.saveRoomGameState(roomId, nextRoundState);
 
-      // Broadcast the card play first
-      const playedMessage = buildCardPlayedMessage(roomId, gameState, playedCard);
-      this.broadcast(roomId, JSON.stringify(playedMessage));
+      broadcastPlayedAndResolution();
 
       // Then broadcast the new game state (with new cards dealt and moving to Betting phase)
       this.syncRoomGameState(roomId, nextRoundState);
@@ -232,8 +272,7 @@ export class RoomDO implements DurableObjectClass {
 
     await this.saveRoomGameState(roomId, gameState);
 
-    const playedMessage = buildCardPlayedMessage(roomId, gameState, playedCard);
-    this.broadcast(roomId, JSON.stringify(playedMessage));
+    broadcastPlayedAndResolution();
   }
 
   // fetch is used as the handoff for websocket upgrades from the Worker

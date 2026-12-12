@@ -24,7 +24,10 @@ import {
   playerHandSizesAtom,
   playedCardsAtom,
   currentTrickAtom,
+  lastPlayedCardAtom,
   scoresAtom,
+  roundTricksWonAtom,
+  roundHistoryAtom,
   trumpCardAtom,
   playerBetsAtom,
   currentUserBetAtom,
@@ -53,7 +56,10 @@ export function useWebsocket(roomId: string) {
   const setPlayerHandSizes = useSetAtom(playerHandSizesAtom);
   const setPlayedCards = useSetAtom(playedCardsAtom);
   const setCurrentTrick = useSetAtom(currentTrickAtom);
+  const setLastPlayedCard = useSetAtom(lastPlayedCardAtom);
   const setScores = useSetAtom(scoresAtom);
+  const setRoundTricksWon = useSetAtom(roundTricksWonAtom);
+  const setRoundHistory = useSetAtom(roundHistoryAtom);
   const setTrumpCard = useSetAtom(trumpCardAtom);
   const setPlayerBets = useSetAtom(playerBetsAtom);
   const setCurrentUserBet = useSetAtom(currentUserBetAtom);
@@ -82,7 +88,10 @@ export function useWebsocket(roomId: string) {
           setPlayerHandSizes(syncMessage.playerHandSizes);
           setPlayedCards(syncMessage.playedCards);
           setCurrentTrick(syncMessage.trick);
+          setLastPlayedCard(syncMessage.trick.at(-1) ?? syncMessage.playedCards.at(-1) ?? null);
           setScores(syncMessage.scores);
+          setRoundTricksWon(syncMessage.roundTricksWon);
+          setRoundHistory(syncMessage.roundHistory);
           setTrumpCard(syncMessage.trumpCard);
           setHandSize(syncMessage.handSize);
           if (syncMessage.playerBets) {
@@ -102,6 +111,7 @@ export function useWebsocket(roomId: string) {
             },
           ]);
           setCurrentTrick(playedMessage.trick);
+          setLastPlayedCard(playedMessage.trick.at(-1) ?? null);
           setPlayerHandSizes((prev) => ({
             ...prev,
             [playedMessage.userId]: playedMessage.remainingHandCount,
@@ -110,6 +120,13 @@ export function useWebsocket(roomId: string) {
             setActivePlayerId(playedMessage.activePlayerId);
           }
           setPlayerHand((prev) => applyHandMessage(prev, user?.id, playedMessage));
+          break;
+        case MessageType.TrickResolved:
+          const resolvedMessage = parsedMessage;
+          setCurrentTrick([]);
+          setLastPlayedCard(resolvedMessage.completedTrick.at(-1) ?? null);
+          setRoundTricksWon(resolvedMessage.roundTricksWon);
+          setActivePlayerId(resolvedMessage.activePlayerId);
           break;
         case MessageType.BetPlaced:
           const betMessage = parsedMessage as BetPlacedMessage;
@@ -141,7 +158,10 @@ export function useWebsocket(roomId: string) {
       setPlayerHandSizes,
       setPlayedCards,
       setCurrentTrick,
+      setLastPlayedCard,
       setScores,
+      setRoundTricksWon,
+      setRoundHistory,
       setTrumpCard,
       setPlayerBets,
       setCurrentUserBet,

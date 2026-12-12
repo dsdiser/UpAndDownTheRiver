@@ -1,12 +1,15 @@
 import { atom } from 'jotai';
-import type { CardFace, PlayedCard } from '../../types/messages';
+import type { CardFace, PlayedCard, RoundScoreRecord } from '../../types/messages';
 
 export const activePlayerIdAtom = atom<string | null>(null);
 export const playerHandAtom = atom<CardFace[]>([]);
 export const playerHandSizesAtom = atom<Record<string, number>>({});
 export const playedCardsAtom = atom<PlayedCard[]>([]);
 export const currentTrickAtom = atom<PlayedCard[]>([]);
+export const lastPlayedCardAtom = atom<PlayedCard | null>(null);
 export const scoresAtom = atom<Record<string, number>>({});
+export const roundTricksWonAtom = atom<Record<string, number>>({});
+export const roundHistoryAtom = atom<RoundScoreRecord[]>([]);
 export const trumpCardAtom = atom<CardFace | null>(null);
 export const playerBetsAtom = atom<Record<string, number | null>>({});
 export const currentUserBetAtom = atom<number | null>(0);

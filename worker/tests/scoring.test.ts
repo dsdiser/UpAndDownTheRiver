@@ -1,0 +1,214 @@
+import { describe, expect, it } from 'vitest';
+import { GameState } from '../../client/types/gameState';
+import type { PlayedCard } from '../../types/messages';
+import { RoomDO } from '../room-do';
+import {
+  applyRoundScore,
+  buildInitialGameState,
+  dealCardsForRound,
+  isLegalCardPlay,
+  resolveTrickWinner,
+  type RoomGameState,
+} from '../helpers/room-do-helpers';
+
+const played = (userId: string, card: string): PlayedCard => ({ userId, card, timestamp: 1 });
+
+describe('trick resolution and legality', () => {
+  it('awards the highest led-suit card when no trump is played', () => {
+    const trick = [played('u1', 'clubs_K'), played('u2', 'hearts_A'), played('u3', 'clubs_A')];
+    expect(resolveTrickWinner(trick, 'spades_04')?.userId).toBe('u3');
+  });
+
+  it('awards the highest trump card even when a higher led-suit card was played', () => {
+    const trick = [played('u1', 'clubs_A'), played('u2', 'spades_02'), played('u3', 'spades_K')];
+    expect(resolveTrickWinner(trick, 'spades_04')?.userId).toBe('u3');
+  });
+
+  it('uses the led suit when there is no trump card', () => {
+    const trick = [played('u1', 'diamonds_Q'), played('u2', 'clubs_A'), played('u3', 'diamonds_K')];
+    expect(resolveTrickWinner(trick, null)?.userId).toBe('u3');
+  });
+
+  it('requires following suit and requires trump when void in the led suit but holding trump', () => {
+    const trick = [played('u1', 'clubs_02')];
+    expect(isLegalCardPlay(['clubs_03', 'spades_A'], trick, 'spades_A', 'spades_05')).toBe(false);
+    expect(isLegalCardPlay(['hearts_03', 'spades_A'], trick, 'hearts_03', 'spades_05')).toBe(false);
+    expect(isLegalCardPlay(['hearts_03', 'spades_A'], trick, 'spades_A', 'spades_05')).toBe(true);
+  });
+});
+
+describe('round scoring and starter rotation', () => {
+  it('adds trick points and the exact-bet bonus to the running score', () => {
+    const game = buildInitialGameState('r1', 4, [{ id: 'u1' }, { id: 'u2' }]);
+    game.playerBets = { u1: 2, u2: 1 };
+    game.roundTricksWon = { u1: 2, u2: 0 };
+    game.scores = { u1: 4, u2: 7 };
+
+    const result = applyRoundScore(game);
+
+    expect(result.playerScores.u1).toEqual({
+      bet: 2,
+      tricksWon: 2,
+      trickPoints: 2,
+      exactBetBonus: 10,
+      roundPoints: 12,
+      cumulativeScore: 16,
+    });
+    expect(result.playerScores.u2.roundPoints).toBe(0);
+    expect(game.scores).toEqual({ u1: 16, u2: 7 });
+    expect(game.roundHistory).toEqual([result]);
+  });
+
+  it('awards the exact-bet bonus for correctly predicting zero tricks', () => {
+    const game = buildInitialGameState('r1', 5, [{ id: 'u1' }]);
+    game.playerBets = { u1: 0 };
+    game.roundTricksWon = { u1: 0 };
+    expect(applyRoundScore(game).playerScores.u1.roundPoints).toBe(10);
+  });
+
+  it('retains each round breakdown and cumulative totals across several rounds', () => {
+    let game = buildInitialGameState('r1', 8, [{ id: 'u1' }, { id: 'u2' }]);
+    game.playerBets = { u1: 1, u2: 0 };
+    game.roundTricksWon = { u1: 1, u2: 0 };
+    applyRoundScore(game);
+
+    game = dealCardsForRound(game)!;
+    game.playerBets = { u1: 0, u2: 2 };
+    game.roundTricksWon = { u1: 0, u2: 1 };
+    applyRoundScore(game);
+
+    expect(game.roundHistory).toHaveLength(2);
+    expect(game.roundHistory.map(({ roundNumber }) => roundNumber)).toEqual([1, 2]);
+    expect(game.roundHistory[1].playerScores.u1.roundPoints).toBe(10);
+    expect(game.roundHistory[1].playerScores.u1.cumulativeScore).toBe(21);
+    expect(game.scores).toEqual({ u1: 21, u2: 11 });
+  });
+
+  it('rotates the first player one seat each round', () => {
+    let game = buildInitialGameState('r1', 9, [{ id: 'u1' }, { id: 'u2' }, { id: 'u3' }]);
+    expect(game.roundStartingPlayerId).toBe('u1');
+    game = dealCardsForRound(game)!;
+    expect(game.roundStartingPlayerId).toBe('u2');
+    game = dealCardsForRound(game)!;
+    expect(game.roundStartingPlayerId).toBe('u3');
+    expect(game.activePlayerId).toBe('u3');
+  });
+});
+
+class MockWS {
+  readyState = 1;
+  sent: string[] = [];
+  attachment: unknown;
+
+  send(message: string) { this.sent.push(message); }
+  serializeAttachment(value: unknown) { this.attachment = value; }
+  deserializeAttachment() { return this.attachment; }
+}
+
+function createMockState() {
+  const values = new Map<string, unknown>();
+  return {
+    getWebSockets: () => [],
+    acceptWebSocket: () => {},
+    storage: {
+      list: async () => new Map(),
+      get: async (key: string) => values.get(key),
+      put: async (key: string, value: unknown) => { values.set(key, value); },
+      delete: async (key: string | string[]) => {
+        if (Array.isArray(key)) return key.reduce((count, item) => count + Number(values.delete(item)), 0);
+        return values.delete(key);
+      },
+    },
+  } as any;
+}
+
+describe('RoomDO scoring flow', () => {
+  it('accepts one integer bet per player and rejects duplicate or fractional bets', async () => {
+    const room = new RoomDO(createMockState(), {});
+    const u1 = new MockWS();
+    const u2 = new MockWS();
+    room.addMemberToRoom('r1', { userId: 'u1', ws: u1 as any });
+    room.addMemberToRoom('r1', { userId: 'u2', ws: u2 as any });
+    const game = buildInitialGameState('r1', 10, [{ id: 'u1' }, { id: 'u2' }]);
+    room.roomStates.set('r1', game);
+
+    const bet = (ws: MockWS, userId: string, value: number) => room.webSocketMessage(ws as any, JSON.stringify({
+      type: 'bet:placed', roomId: 'r1', userId, bet: value, id: `${userId}-${value}`,
+    }));
+    await bet(u1, 'u1', 0.5);
+    expect(game.playerBets.u1).toBeNull();
+    await bet(u1, 'u1', 1);
+    await bet(u1, 'u1', 0);
+    expect(game.playerBets.u1).toBe(1);
+    await bet(u2, 'u2', 0);
+    expect(game.phase).toBe(GameState.PlayingTricks);
+    expect(game.activePlayerId).toBe(game.roundStartingPlayerId);
+  });
+
+  it('resolves a completed final trick, scores once, and syncs the round history', async () => {
+    const doState = createMockState();
+    const room = new RoomDO(doState, {});
+    const u1 = new MockWS();
+    const u2 = new MockWS();
+    room.addMemberToRoom('r1', { userId: 'u1', ws: u1 as any });
+    room.addMemberToRoom('r1', { userId: 'u2', ws: u2 as any });
+
+    const game = buildInitialGameState('r1', 11, [{ id: 'u1' }, { id: 'u2' }]);
+    Object.assign(game, {
+      phase: GameState.PlayingTricks,
+      handSize: 1,
+      roundDirection: 'down',
+      maxHandSize: 1,
+      trumpCard: null,
+      playerHands: { u1: ['hearts_A'], u2: ['hearts_02'] },
+      playerBets: { u1: 1, u2: 0 },
+      activePlayerId: 'u1',
+    });
+    room.roomStates.set('r1', game as RoomGameState);
+
+    const play = (ws: MockWS, userId: string, card: string) => room.webSocketMessage(ws as any, JSON.stringify({
+      type: 'card:play:request', roomId: 'r1', userId, card, id: `${userId}-${card}`,
+    }));
+    await play(u1, 'u1', 'hearts_A');
+    await play(u2, 'u2', 'hearts_02');
+
+    const finalState = room.roomStates.get('r1')!;
+    expect(finalState.phase).toBe(GameState.GameEnded);
+    expect(finalState.scores).toEqual({ u1: 11, u2: 10 });
+    expect(finalState.roundHistory).toHaveLength(1);
+    expect(finalState.roundHistory[0].playerScores.u1.roundPoints).toBe(11);
+    expect(finalState.roundTricksWon).toEqual({ u1: 1, u2: 0 });
+    expect(u1.sent.map((message) => JSON.parse(message).type)).toContain('trick:resolved');
+    const finalSync = u1.sent.map((message) => JSON.parse(message)).find((message) => message.type === 'game:state:sync');
+    expect(finalSync.roundHistory).toHaveLength(1);
+    expect(finalSync.scores).toEqual({ u1: 11, u2: 10 });
+  });
+
+  it('sets the previous trick winner as the next trick lead', async () => {
+    const room = new RoomDO(createMockState(), {});
+    const u1 = new MockWS();
+    const u2 = new MockWS();
+    room.addMemberToRoom('r1', { userId: 'u1', ws: u1 as any });
+    room.addMemberToRoom('r1', { userId: 'u2', ws: u2 as any });
+    const game = buildInitialGameState('r1', 12, [{ id: 'u1' }, { id: 'u2' }]);
+    Object.assign(game, {
+      phase: GameState.PlayingTricks,
+      handSize: 2,
+      trumpCard: null,
+      playerHands: { u1: ['clubs_A', 'hearts_02'], u2: ['clubs_02', 'hearts_A'] },
+      playerBets: { u1: 1, u2: 1 },
+      activePlayerId: 'u1',
+    });
+    room.roomStates.set('r1', game);
+
+    const play = (ws: MockWS, userId: string, card: string) => room.webSocketMessage(ws as any, JSON.stringify({
+      type: 'card:play:request', roomId: 'r1', userId, card, id: `${userId}-${card}`,
+    }));
+    await play(u1, 'u1', 'clubs_A');
+    await play(u2, 'u2', 'clubs_02');
+
+    expect(game.roundTricksWon.u1).toBe(1);
+    expect(game.activePlayerId).toBe('u1');
+    expect(game.currentTrick).toEqual([]);
+  });
+});

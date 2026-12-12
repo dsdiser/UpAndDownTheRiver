@@ -8,6 +8,7 @@ export enum MessageType {
   BettingComplete = 'betting:complete',
   CardPlayRequest = 'card:play:request',
   CardPlayed = 'card:played',
+  TrickResolved = 'trick:resolved',
   TurnUpdate = 'game:turn:update',
   GameEnd = 'game:end',
   Presence = 'presence',
@@ -58,6 +59,20 @@ export type PlayedCard = {
   timestamp: number;
 };
 
+export type PlayerRoundScore = {
+  bet: number;
+  tricksWon: number;
+  trickPoints: number;
+  exactBetBonus: number;
+  roundPoints: number;
+  cumulativeScore: number;
+};
+
+export type RoundScoreRecord = {
+  roundNumber: number;
+  playerScores: Record<string, PlayerRoundScore>;
+};
+
 export interface GameStateSyncMessage extends BaseMessage {
   type: MessageType.GameStateSync;
   phase: GameState;
@@ -72,6 +87,9 @@ export interface GameStateSyncMessage extends BaseMessage {
   playedCards: PlayedCard[];
   playerHandSizes: Record<string, number>;
   scores: Record<string, number>;
+  roundStartingPlayerId: string | null;
+  roundTricksWon: Record<string, number>;
+  roundHistory: RoundScoreRecord[];
   playerBets?: Record<string, number | null>;
   /** Only the recipient's hand; never include other players' cards in room broadcasts. */
   playerHand: CardFace[];
@@ -103,6 +121,14 @@ export interface CardPlayedMessage extends BaseMessage {
   remainingHandCount: number;
 }
 
+export interface TrickResolvedMessage extends BaseMessage {
+  type: MessageType.TrickResolved;
+  completedTrick: PlayedCard[];
+  winnerId: string;
+  activePlayerId: string;
+  roundTricksWon: Record<string, number>;
+}
+
 export interface TurnUpdateMessage extends BaseMessage {
   type: MessageType.TurnUpdate;
   turnOrder: string[];
@@ -117,6 +143,7 @@ export type IncomingMessage =
   | BettingCompleteMessage
   | CardPlayRequestMessage
   | CardPlayedMessage
+  | TrickResolvedMessage
   | TurnUpdateMessage
   | GameEndMessage
   | PresenceMessage;
