@@ -94,7 +94,8 @@ const getMockUserId = () => {
 
     window.addEventListener('pagehide', releaseClaim);
     refreshTimer = window.setInterval(refreshClaim, MOCK_USER_CLAIM_REFRESH_MS);
-    if (import.meta.hot) import.meta.hot.dispose(releaseClaim);
+    const hot = (import.meta as ImportMeta & { hot?: { dispose: (callback: () => void) => void } }).hot;
+    if (hot) hot.dispose(releaseClaim);
   }
 
   return userId;

@@ -88,9 +88,7 @@ export function useWebsocket(roomId: string) {
             setPlayerBets(syncMessage.playerBets);
             setCurrentUserBet(syncMessage.playerBets[user?.id ?? ''] ?? null);
           }
-          if (syncMessage.playerHands) {
-            setPlayerHand((prev) => applyHandMessage(prev, user?.id, syncMessage));
-          }
+          setPlayerHand((prev) => applyHandMessage(prev, user?.id, syncMessage));
           break;
         case MessageType.CardPlayed:
           const playedMessage = parsedMessage as CardPlayedMessage;

@@ -107,13 +107,13 @@ export class RoomDO implements DurableObjectClass {
 
     const existingState = await this.getRoomGameState(roomId);
     if (existingState) {
-      this.broadcast(roomId, JSON.stringify(buildGameStateSyncMessage(roomId, existingState)));
+      this.syncRoomGameState(roomId, existingState);
       return;
     }
     const seed = Math.floor(Math.random() * 1_000_000);
     const gameState = buildInitialGameState(roomId, seed, this.listMembers(roomId));
     await this.saveRoomGameState(roomId, gameState);
-    this.broadcast(roomId, JSON.stringify(buildGameStateSyncMessage(roomId, gameState)));
+    this.syncRoomGameState(roomId, gameState);
     this.broadcast(
       roomId,
       JSON.stringify({
@@ -214,7 +214,7 @@ export class RoomDO implements DurableObjectClass {
         // Game has ended (going down the river and hand size was 1)
         gameState.phase = GameState.GameEnded;
         await this.saveRoomGameState(roomId, gameState);
-        this.broadcast(roomId, JSON.stringify(buildGameStateSyncMessage(roomId, gameState)));
+        this.syncRoomGameState(roomId, gameState);
         return;
       }
 
@@ -226,7 +226,7 @@ export class RoomDO implements DurableObjectClass {
       this.broadcast(roomId, JSON.stringify(playedMessage));
 
       // Then broadcast the new game state (with new cards dealt and moving to Betting phase)
-      this.broadcast(roomId, JSON.stringify(buildGameStateSyncMessage(roomId, nextRoundState)));
+      this.syncRoomGameState(roomId, nextRoundState);
       return;
     }
 
@@ -288,7 +288,7 @@ export class RoomDO implements DurableObjectClass {
         // This could happen if a user disconnects and reconnects.
         const gameState = await this.getRoomGameState(msg.roomId);
         if (gameState) {
-          ws.send(JSON.stringify(buildGameStateSyncMessage(msg.roomId, gameState)));
+          ws.send(JSON.stringify(buildGameStateSyncMessage(msg.roomId, gameState, msg.userId)));
         }
         return;
       }
@@ -381,6 +381,30 @@ export class RoomDO implements DurableObjectClass {
     }
     if (set.size === 0) {
       // delete the game state from memory and storage if no members are left in the room
+      this.roomStates.delete(roomId);
+      this.state.storage.delete(gameStateKey(roomId));
+      this.connections.delete(roomId);
+    }
+  }
+
+  private syncRoomGameState(roomId: string, gameState: RoomGameState) {
+    const members = this.connections.get(roomId);
+    if (!members) return;
+
+    for (const member of Array.from(members)) {
+      try {
+        if (member.ws.readyState === 1) {
+          member.ws.send(JSON.stringify(buildGameStateSyncMessage(roomId, gameState, member.userId)));
+        } else {
+          members.delete(member);
+        }
+      } catch (e) {
+        console.warn('RoomDO: failed to send game state to member', e);
+        members.delete(member);
+      }
+    }
+
+    if (members.size === 0) {
       this.roomStates.delete(roomId);
       this.state.storage.delete(gameStateKey(roomId));
       this.connections.delete(roomId);

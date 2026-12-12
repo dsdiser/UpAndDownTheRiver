@@ -30,7 +30,7 @@ describe('hand updates from game messages', () => {
       playedCards: [],
       playerHandSizes: { u1: 2 },
       scores: { u1: 0 },
-      playerHands: { u1: ['spades_02', 'diamonds_J'] },
+      playerHand: ['spades_02', 'diamonds_J'],
       playerBets: { u1: null },
     };
 

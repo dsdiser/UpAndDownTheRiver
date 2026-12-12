@@ -192,7 +192,8 @@ export function buildInitialGameState(
 
 export function buildGameStateSyncMessage(
   roomId: string,
-  gameState: RoomGameState
+  gameState: RoomGameState,
+  recipientUserId: string
 ): GameStateSyncMessage {
   return {
     type: MessageType.GameStateSync,
@@ -215,7 +216,7 @@ export function buildGameStateSyncMessage(
     ),
     scores: gameState.scores,
     playerBets: gameState.playerBets,
-    playerHands: gameState.playerHands,
+    playerHand: gameState.playerHands[recipientUserId] ?? [],
   };
 }
 
@@ -312,19 +313,17 @@ export function dealCardsForRound(
     }
   }
 
-  // Deal cards from the draw pile
-  const cardsNeeded = updatedTurnOrder.length * newHandSize;
-  if (gameState.drawPile.length < cardsNeeded) {
-    console.warn(
-      `Not enough cards in draw pile to deal. Available: ${gameState.drawPile.length}, needed: ${cardsNeeded}`
-    );
-  }
+  // Each round gets a fresh shuffled deck. Mix the round number into the game
+  // seed so each round has a reproducible, different shuffle.
+  const nextRoundNumber = gameState.roundNumber + 1;
+  const roundSeed = (gameState.seed ^ Math.imul(nextRoundNumber, 0x9e3779b9)) >>> 0;
+  const shuffledDeck = seededShuffle(gameState.sortedDeck, roundSeed);
 
   const {
     playerHands: newPlayerHands,
     drawPile: newDrawPile,
     trumpCard: newTrumpCard,
-  } = dealCardsFromPile(gameState.drawPile, updatedTurnOrder, newHandSize);
+  } = dealCardsFromPile(shuffledDeck, updatedTurnOrder, newHandSize);
 
   // Reset bets for new round and initialize new players
   const newPlayerBets: Record<string, number | null> = {};
@@ -343,10 +342,11 @@ export function dealCardsForRound(
   return {
     ...gameState,
     phase: GameState.Betting,
-    roundNumber: gameState.roundNumber + 1,
+    roundNumber: nextRoundNumber,
     handSize: newHandSize,
     roundDirection: newDirection,
     trumpCard: newTrumpCard,
+    shuffledDeck,
     drawPile: newDrawPile,
     playerHands: newPlayerHands,
     playedCards: [], // Clear played cards for new round

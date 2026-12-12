@@ -9,7 +9,7 @@ export function applyHandMessage(
   message: CardPlayedMessage | GameStateSyncMessage
 ): CardFace[] {
   if (message.type === 'game:state:sync') {
-    return userId && message.playerHands ? [...(message.playerHands[userId] ?? [])] : hand;
+    return message.playerHand !== undefined ? [...message.playerHand] : hand;
   }
 
   if (message.userId !== userId) return hand;

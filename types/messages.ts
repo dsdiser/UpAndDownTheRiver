@@ -73,7 +73,8 @@ export interface GameStateSyncMessage extends BaseMessage {
   playerHandSizes: Record<string, number>;
   scores: Record<string, number>;
   playerBets?: Record<string, number | null>;
-  playerHands?: Record<string, CardFace[]>;
+  /** Only the recipient's hand; never include other players' cards in room broadcasts. */
+  playerHand: CardFace[];
 }
 
 export interface BetPlacedMessage extends BaseMessage {
