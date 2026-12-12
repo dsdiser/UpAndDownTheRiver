@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { Camera, Geometry, Mesh, Program, Renderer } from 'ogl';
+import { Camera, Geometry, GPGPU, Mesh, Program, Renderer } from 'ogl';
 import styles from './Background.module.css';
 
 // Shader code from https://www.shadertoy.com/view/lsdBDS with some modifications for dynamic belt
@@ -13,12 +13,50 @@ const vertexShader = `
   }
 `;
 
+const waveSimulationFragmentShader = `
+  precision highp float;
+  uniform sampler2D tMap;
+  uniform vec2 uTexel;
+  uniform vec2 uBursts[3];
+  varying vec2 vUv;
+
+  void main() {
+    vec4 state = texture2D(tMap, vUv);
+    float north = texture2D(tMap, vUv + vec2(0.0, uTexel.y)).r;
+    float south = texture2D(tMap, vUv - vec2(0.0, uTexel.y)).r;
+    float east = texture2D(tMap, vUv + vec2(uTexel.x, 0.0)).r;
+    float west = texture2D(tMap, vUv - vec2(uTexel.x, 0.0)).r;
+
+    // Two-frame scalar wave update from the reference: neighbor diffusion
+    // propagates each moving burst while viscosity damps it over time.
+    float height = ((north + south + east + west) * 0.5 - state.g) * 0.30
+                 + state.r * 0.65;
+    float nearestBurst = 10.0;
+    for (int i = 0; i < 3; ++i) {
+      // Stretch each impulse along the river's horizontal flow direction.
+      vec2 delta = (vUv - uBursts[i]) * vec2(0.7, 1.0);
+      float distanceToBurst = length(delta);
+      nearestBurst = min(nearestBurst, distanceToBurst);
+      float phase = clamp(distanceToBurst / 0.13, 0.0, 3.14159265);
+      // The cosine pulse reaches zero at its radius and contributes nothing outside it.
+      height += (cos(phase) + 1.0) * 0.035;
+    }
+
+    float slope = abs(north + south + east + west - 4.0 * state.r);
+    float newTrail = max(state.b * 0.99,
+                         max(smoothstep(0.035, 0.14, slope) * 0.72,
+                             (1.0 - smoothstep(0.018, 0.11, nearestBurst)) * 0.65));
+    gl_FragColor = vec4(height, state.r, newTrail, 1.0);
+  }
+`;
+
 const fragmentShader = `
   # define LOOP_COUNT 32 // max loop count for belts, they're dynamic so this is the full max
   precision highp float;
   uniform vec3 iResolution;
   uniform int iBeltCount;
   uniform float iTime;
+  uniform sampler2D uWaveState;
   varying vec2 vUv;
 
   const vec3 red    = vec3(0.10, 0.30, 0.34);
@@ -212,9 +250,48 @@ const fragmentShader = `
     bg = mix(bg, vec3(0.48, 0.76, 0.72), glintMask * 0.18);
     float stripe = pattern(int(id), p);
     vec3 color = mix(mix(fg, bg, stripe), black, outline);
+
+    // Shade the simulated 2D height field in hard toon bands, and derive
+    // foam from its curvature plus the decaying wake history channel.
+    float darkWaterMask = 1.0 - smoothstep(-0.95, -0.2, id);
+    vec2 waveUv = vUv;
+    vec4 waveState = texture2D(uWaveState, waveUv);
+    float northHeight = texture2D(uWaveState, waveUv + vec2(0.0, 0.00390625)).r;
+    float southHeight = texture2D(uWaveState, waveUv - vec2(0.0, 0.00390625)).r;
+    float eastHeight = texture2D(uWaveState, waveUv + vec2(0.00390625, 0.0)).r;
+    float westHeight = texture2D(uWaveState, waveUv - vec2(0.00390625, 0.0)).r;
+    float height = waveState.r;
+    float curvature = abs(northHeight + southHeight + eastHeight + westHeight - 4.0 * height);
+    float lowBand = smoothstep(0.045, 0.065, height);
+    float middleBand = smoothstep(0.14, 0.17, height);
+    float highBand = smoothstep(0.29, 0.33, height);
+    float ridgeFoam = smoothstep(0.05, 0.12, curvature) * smoothstep(0.10, 0.17, height);
+    float wakeFoam = smoothstep(0.34, 0.64, waveState.b);
+    color = mix(color, vec3(0.04, 0.13, 0.18), lowBand * darkWaterMask * 0.82);
+    color = mix(color, vec3(0.09, 0.25, 0.32), middleBand * darkWaterMask * 0.78);
+    color = mix(color, vec3(0.21, 0.40, 0.46), highBand * darkWaterMask * 0.78);
+    color = mix(color, vec3(0.55, 0.73, 0.71), max(ridgeFoam, wakeFoam) * darkWaterMask * 0.62);
     gl_FragColor = vec4(color, 1.0);
   }
 `;
+
+const burstCurves = [
+  [[-0.12, 0.24], [0.18, 0.42], [0.68, 0.08], [1.12, 0.34]],
+  [[-0.12, 0.52], [0.20, 0.68], [0.72, 0.34], [1.12, 0.58]],
+  [[-0.12, 0.80], [0.24, 0.58], [0.74, 0.92], [1.12, 0.72]],
+];
+
+function cubicBezierPoint(points: number[][], t: number) {
+  const inverseT = 1 - t;
+  const a = inverseT * inverseT * inverseT;
+  const b = 3 * inverseT * inverseT * t;
+  const c = 3 * inverseT * t * t;
+  const d = t * t * t;
+  return [
+    points[0][0] * a + points[1][0] * b + points[2][0] * c + points[3][0] * d,
+    points[0][1] * a + points[1][1] * b + points[2][1] * c + points[3][1] * d,
+  ];
+}
 
 const Background: React.FC = () => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -248,6 +325,21 @@ const Background: React.FC = () => {
 
     const mesh = new Mesh(gl, { geometry, program });
 
+    const waveMapSize = 256;
+    const waveSimulation = new GPGPU(gl, {
+      data: new Float32Array(waveMapSize * waveMapSize * 4),
+    });
+    const initialWaveTexture = waveSimulation.uniform.value;
+    const burstPositions = burstCurves.map(() => [0, 0]);
+    const simulationPass = waveSimulation.addPass({
+      fragment: waveSimulationFragmentShader,
+      uniforms: {
+        uTexel: { value: [1 / waveMapSize, 1 / waveMapSize] },
+        uBursts: { value: burstPositions },
+      },
+    });
+    program.uniforms.uWaveState = waveSimulation.uniform;
+
     const resize = () => {
       const width = containerRef.current?.clientWidth ?? window.innerWidth;
       const height = containerRef.current?.clientHeight ?? window.innerHeight;
@@ -259,6 +351,14 @@ const Background: React.FC = () => {
 
     let frameId = 0;
     const animate = (t: number) => {
+      const elapsed = t * 0.001;
+      for (let i = 0; i < burstCurves.length; i += 1) {
+        const progress = (elapsed / 18 + i / burstCurves.length) % 1;
+        const position = cubicBezierPoint(burstCurves[i], progress);
+        burstPositions[i][0] = position[0];
+        burstPositions[i][1] = position[1];
+      }
+      waveSimulation.render();
       program.uniforms.iTime.value = t * 0.001;
       renderer.render({ scene: mesh, camera });
       frameId = requestAnimationFrame(animate);
@@ -276,6 +376,15 @@ const Background: React.FC = () => {
       cancelAnimationFrame(frameId);
       window.removeEventListener('resize', resize);
       window.removeEventListener('loopcount', incrementBeltCount);
+      simulationPass.program.remove();
+      waveSimulation.geometry.remove();
+      for (const target of [waveSimulation.fbo.read, waveSimulation.fbo.write]) {
+        gl.deleteFramebuffer(target.buffer);
+        gl.deleteTexture(target.texture.texture);
+      }
+      gl.deleteTexture(initialWaveTexture.texture);
+      program.remove();
+      geometry.remove();
       if (gl.canvas.parentNode) gl.canvas.parentNode.removeChild(gl.canvas);
     };
   }, []);
