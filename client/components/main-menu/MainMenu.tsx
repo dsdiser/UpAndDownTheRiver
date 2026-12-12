@@ -30,7 +30,7 @@ const MainMenu: React.FC<MainMenuProps> = ({ isConnected }) => {
       <div className={styles.playerList}>
         {roomMembers.length > 0 ? (
           <div className={styles.statusMessage}>
-            Players have joined — their avatars appear in the overlay below.
+            {`${roomMembers.length} ${roomMembers.length === 1 ? 'player' : 'players'} joined`}
           </div>
         ) : (
           <div className={styles.emptyState}>No players have joined yet.</div>
