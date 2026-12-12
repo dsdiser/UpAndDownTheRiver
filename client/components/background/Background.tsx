@@ -21,16 +21,16 @@ const fragmentShader = `
   uniform float iTime;
   varying vec2 vUv;
 
-  const vec3 red    = vec3(0.816, 0.325, 0.227);
-  const vec3 green  = vec3(0.584, 0.639, 0.38);
-  const vec3 blue   = vec3(0.498, 0.588, 0.49);
-  const vec3 yellow = vec3(0.843, 0.725, 0.353);
-  const vec3 white  = vec3(0.91,  0.804, 0.596);
-  const vec3 black  = vec3(0.125, 0.098, 0.078);
-  const vec3 orange = vec3(0.922, 0.608, 0.267);
-  const vec3 purple = vec3(0.569, 0.431, 0.647);
-  const vec3 pink   = vec3(0.918, 0.533, 0.596);
-  const vec3 teal   = vec3(0.427, 0.702, 0.690);
+  const vec3 red    = vec3(0.10, 0.30, 0.34);
+  const vec3 green  = vec3(0.13, 0.38, 0.39);
+  const vec3 blue   = vec3(0.08, 0.25, 0.31);
+  const vec3 yellow = vec3(0.23, 0.48, 0.46);
+  const vec3 white  = vec3(0.025, 0.10, 0.14);
+  const vec3 black  = vec3(0.015, 0.055, 0.075);
+  const vec3 orange = vec3(0.18, 0.40, 0.41);
+  const vec3 purple = vec3(0.12, 0.32, 0.38);
+  const vec3 pink   = vec3(0.20, 0.43, 0.43);
+  const vec3 teal   = vec3(0.28, 0.57, 0.53);
 
   float rand(float x) {
     return fract(sin(x) * 43758.5453);
@@ -48,17 +48,19 @@ const fragmentShader = `
 
   float pattern(int i, vec2 p) {
     i = int(mod(float(i), 4.0));
-    float s = (p.x - p.y) / sqrt(2.0);
+    float flow = p.x * 0.72 - p.y * 0.42;
+    float ripple = sin(p.y * 7.0 + p.x * 3.5 + iTime * 0.45) * 0.004;
+    float s = (flow + ripple) / sqrt(2.0);
     if (0 == i) {
-      return high_between(mod(s, 0.03), 0.2 * 0.03, 0.55 * 0.03);
+      return high_between(mod(s, 0.045), 0.18 * 0.045, 0.29 * 0.045);
     }
     if (1 == i) {
-      float m = mod(s, 0.03);
-      return high_between(m, 0.1 * 0.03, 0.3 * 0.03)
-           + high_between(m, 0.5 * 0.03, 0.8 * 0.03);
+      float m = mod(s + sin(p.y * 11.0 + iTime * 0.3) * 0.003, 0.045);
+      return high_between(m, 0.12 * 0.045, 0.19 * 0.045)
+           + high_between(m, 0.57 * 0.045, 0.62 * 0.045);
     }
     if (2 == i) {
-      return high_between(mod(s, 0.01), 0.2 * 0.01, 0.65 * 0.01);
+      return high_between(mod(s, 0.018), 0.22 * 0.018, 0.31 * 0.018);
     }
     if (3 == i) {
       mat2 rot = sqrt(2.0) / 2.0 * mat2( 1.0, -1.0,
@@ -199,9 +201,17 @@ const fragmentShader = `
 
     vec3 fg = id >= 0.0 ? getFgColor(int(id) / 4) : white;
     vec3 bg = id >= 0.0 ? getBgColor(int(id) / 4) : white;
-    vec3 color = mix(mix(fg, bg, pattern(int(id), p)), black, outline);
-    // Some noise to make it look more paper-y
-    // color *= 0.995 + rand(p.x + p.y) * 0.1;
+    // Keep small, broken glints inside the river and moving with its flow.
+    // Mix them into the water base first so the stripe pattern is drawn over them.
+    float flow = p.x * 0.72 - p.y * 0.42;
+    float glintWave = sin(flow * 150.0 - iTime * 1.6
+                       + sin(p.y * 8.0 - iTime * 0.35) * 2.0);
+    float glintMask = step(0.0, id)
+                    * smoothstep(0.91, 0.99, glintWave)
+                    * smoothstep(0.12, 0.55, sin(p.x * 13.0 + p.y * 5.0 - iTime * 0.22));
+    bg = mix(bg, vec3(0.48, 0.76, 0.72), glintMask * 0.18);
+    float stripe = pattern(int(id), p);
+    vec3 color = mix(mix(fg, bg, stripe), black, outline);
     gl_FragColor = vec4(color, 1.0);
   }
 `;
