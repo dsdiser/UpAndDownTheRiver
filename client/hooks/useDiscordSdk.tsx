@@ -20,19 +20,84 @@ export enum Status {
 const generateInstanceId = () => Math.random().toString(36).substring(2, 6).toUpperCase();
 const generateUserId = () => (Math.floor(Math.random() * 9000) + 1000).toString();
 const MOCK_USER_ID_KEY = 'up-and-down-the-river:mock-user-id';
+const MOCK_USER_CLAIM_PREFIX = 'up-and-down-the-river:mock-user-claim:';
+const MOCK_USER_CLAIM_TTL_MS = 60_000;
+const MOCK_USER_CLAIM_REFRESH_MS = 20_000;
 
 const getMockUserId = () => {
+  const ownerId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  let userId = generateUserId();
+  let claimKey: string | undefined;
+
   try {
     const storedId = window.sessionStorage.getItem(MOCK_USER_ID_KEY);
-    if (storedId && /^\d{4}$/.test(storedId)) return storedId;
+    const preferredId = storedId && /^\d{4}$/.test(storedId) ? storedId : undefined;
 
-    const userId = generateUserId();
+    // sessionStorage is cloned when a browser tab is duplicated. Claim the ID
+    // across tabs so the duplicate gets a fresh mock identity instead.
+    for (let attempt = 0; attempt < 9_000; attempt += 1) {
+      const candidate = attempt === 0 && preferredId ? preferredId : generateUserId();
+      const candidateKey = `${MOCK_USER_CLAIM_PREFIX}${candidate}`;
+      const existingClaim = window.localStorage.getItem(candidateKey);
+      if (existingClaim) {
+        try {
+          const claim = JSON.parse(existingClaim) as { expiresAt?: number };
+          if (typeof claim.expiresAt === 'number' && claim.expiresAt > Date.now()) continue;
+        } catch {
+          // Replace malformed or stale claims.
+        }
+      }
+
+      window.localStorage.setItem(
+        candidateKey,
+        JSON.stringify({ ownerId, expiresAt: Date.now() + MOCK_USER_CLAIM_TTL_MS })
+      );
+      const savedClaim = window.localStorage.getItem(candidateKey);
+      if (savedClaim && JSON.parse(savedClaim).ownerId === ownerId) {
+        userId = candidate;
+        claimKey = candidateKey;
+        break;
+      }
+    }
+
     window.sessionStorage.setItem(MOCK_USER_ID_KEY, userId);
-    return userId;
   } catch {
     // Storage can be unavailable in restricted or embedded browser contexts.
-    return generateUserId();
   }
+
+  if (claimKey) {
+    let refreshTimer: number | undefined;
+    const releaseClaim = () => {
+      if (refreshTimer !== undefined) window.clearInterval(refreshTimer);
+      try {
+        const claim = window.localStorage.getItem(claimKey!);
+        if (claim && JSON.parse(claim).ownerId === ownerId) {
+          window.localStorage.removeItem(claimKey!);
+        }
+      } catch {
+        // Ignore storage errors during tab shutdown.
+      }
+    };
+    const refreshClaim = () => {
+      try {
+        const claim = window.localStorage.getItem(claimKey!);
+        if (claim && JSON.parse(claim).ownerId === ownerId) {
+          window.localStorage.setItem(
+            claimKey!,
+            JSON.stringify({ ownerId, expiresAt: Date.now() + MOCK_USER_CLAIM_TTL_MS })
+          );
+        }
+      } catch {
+        // Ignore storage errors; the claim will expire naturally.
+      }
+    };
+
+    window.addEventListener('pagehide', releaseClaim);
+    refreshTimer = window.setInterval(refreshClaim, MOCK_USER_CLAIM_REFRESH_MS);
+    if (import.meta.hot) import.meta.hot.dispose(releaseClaim);
+  }
+
+  return userId;
 };
 
 export const setInstanceIdInUrl = (instanceId: string) => {
