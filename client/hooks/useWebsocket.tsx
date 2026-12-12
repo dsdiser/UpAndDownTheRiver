@@ -103,6 +103,10 @@ export function useWebsocket(roomId: string) {
             },
           ]);
           setCurrentTrick(playedMessage.trick);
+          setPlayerHandSizes((prev) => ({
+            ...prev,
+            [playedMessage.userId]: playedMessage.remainingHandCount,
+          }));
           if (playedMessage.activePlayerId !== null) {
             setActivePlayerId(playedMessage.activePlayerId);
           }

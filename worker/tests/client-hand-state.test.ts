@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyHandMessage } from '../../client/hooks/websocket-hand-state';
+import { applyHandMessage, applyHandSizeMessage } from '../../client/hooks/websocket-hand-state';
 import { GameState } from '../../client/types/gameState';
 import { MessageType, type CardPlayedMessage, type GameStateSyncMessage } from '../../types/messages';
 
@@ -50,5 +50,18 @@ describe('hand updates from game messages', () => {
       remainingHandCount: 0,
     };
     expect(applyHandMessage(['hearts_04'], 'u1', played)).toEqual(['hearts_04']);
+  });
+
+  it('updates the played player’s visible card count from the server message', () => {
+    const played: CardPlayedMessage = {
+      ...base,
+      type: MessageType.CardPlayed,
+      card: 'hearts_04',
+      activePlayerId: 'u2',
+      trick: [{ userId: 'u1', card: 'hearts_04', timestamp: 1 }],
+      remainingHandCount: 0,
+    };
+
+    expect(applyHandSizeMessage({ u1: 1, u2: 1 }, played)).toEqual({ u1: 0, u2: 1 });
   });
 });
