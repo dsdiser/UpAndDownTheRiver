@@ -66,6 +66,7 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
     const member = memberMap.get(playerId);
     const seatHandSize = playerHandSizes[playerId] ?? 0;
     const bet = playerBets[playerId];
+    const hasSubmittedBet = isLocalPlayer && bet !== null && bet !== undefined;
     const score = scores[playerId] ?? 0;
     const showBettingInput = isBettingPhase && isLocalPlayer && seatHandSize > 0;
 
@@ -94,11 +95,11 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
                 placeholder="0"
               />
               <button
-                className={styles.submitBetButton}
+                className={`${styles.submitBetButton} ${hasSubmittedBet ? styles.submittedBetButton : ''}`}
                 onClick={onBetSubmit}
-                disabled={currentUserBet === null || currentUserBet === undefined}
+                disabled={hasSubmittedBet || currentUserBet === null || currentUserBet === undefined}
               >
-                Submit
+                {hasSubmittedBet ? 'Submitted' : 'Submit'}
               </button>
             </div>
           ) : (
