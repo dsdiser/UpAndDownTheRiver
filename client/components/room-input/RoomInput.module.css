@@ -1,8 +1,15 @@
-.overlay {
+.toolbar {
   position: fixed;
   top: 0.5rem;
   left: 0.5rem;
   z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.overlay {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.25rem;
@@ -13,7 +20,7 @@
 }
 
 .collapsed {
-  padding: 0.2rem;
+  padding: 0;
   background: transparent;
   box-shadow: none;
 }

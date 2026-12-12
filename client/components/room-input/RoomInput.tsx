@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import styles from './RoomInput.module.css';
 import { setInstanceIdInUrl } from '../../hooks/useDiscordSdk';
 import { Eye, EyeOff } from 'lucide-react';
+import Scoreboard from '../scoreboard/Scoreboard';
 
 interface RoomInputProps {
   initialRoomId?: string;
@@ -34,12 +35,9 @@ const RoomInput: React.FC<RoomInputProps> = ({ initialRoomId = '' }) => {
     }
   };
 
-  if (isInIframe) {
-    return null;
-  }
-
   return (
-    <div className={`${styles.overlay} ${isExpanded ? styles.expanded : styles.collapsed}`}>
+    <div className={styles.toolbar}>
+      {!isInIframe && <div className={`${styles.overlay} ${isExpanded ? styles.expanded : styles.collapsed}`}>
       <button
         type="button"
         className={`${styles.roomToggle} ${!isExpanded ? styles.roomPill : ''}`}
@@ -94,6 +92,8 @@ const RoomInput: React.FC<RoomInputProps> = ({ initialRoomId = '' }) => {
         </svg>
       </button>
       </>}
+      </div>}
+      <Scoreboard buttonClassName={styles.roomToggle} />
     </div>
   );
 };

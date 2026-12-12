@@ -1,0 +1,159 @@
+.button {
+  white-space: nowrap;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(2, 12, 19, 0.78);
+  backdrop-filter: blur(3px);
+}
+
+.dialog {
+  position: relative;
+  width: 60vw;
+  max-width: 60vw;
+  max-height: min(80vh, 720px);
+  overflow: hidden;
+  border: 1px solid rgba(184, 220, 255, 0.45);
+  border-radius: 10px;
+  background: rgba(5, 25, 36, 0.98);
+  color: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+}
+
+.closeButton {
+  position: absolute;
+  top: 0;
+  right: 8px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 40px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: white;
+  cursor: pointer;
+}
+
+.closeButton:focus,
+.closeButton:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.closeButton svg {
+  width: 18px;
+  height: 18px;
+}
+
+.tableScroller {
+  position: relative;
+  max-height: min(80vh, 720px);
+  overflow: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
+}
+
+.table th,
+.table td {
+  min-width: 3.5rem;
+  padding: 10px 6px;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #102f40;
+  font-size: 0.85rem;
+  line-height: 24px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.roundHeader {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.table th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  width: 1%;
+  min-width: 0;
+  white-space: nowrap;
+  background: #0b2635;
+  text-align: left;
+}
+
+.table thead th:first-child {
+  z-index: 3;
+  background: #0b2635;
+  padding: 0;
+  border-right: 0;
+}
+
+.table thead .totalHeader {
+  background: #102f40;
+}
+
+.totalCell {
+  font-weight: 700;
+}
+
+.roundCell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+}
+
+.roundCell strong {
+  font-size: 1rem;
+}
+
+.roundCell span {
+  position: absolute;
+  right: 0;
+  bottom: -4px;
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 64px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.empty .closeButton {
+  position: static;
+  height: 24px;
+}
+
+@media (max-width: 520px) {
+  .backdrop { padding: 10px; }
+  .dialog { width: 100%; max-width: 100%; }
+}

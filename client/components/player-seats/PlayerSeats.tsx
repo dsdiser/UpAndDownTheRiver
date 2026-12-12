@@ -13,7 +13,6 @@ import {
   lastPlayedCardAtom,
   scoresAtom,
   roundTricksWonAtom,
-  roundHistoryAtom,
 } from '../../state/gameAtoms';
 import { gameStateAtom } from '../../state/gameStateAtom';
 import { WebsocketContext } from '../../context/WebsocketContext';
@@ -30,7 +29,6 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
   const playerBets = useAtomValue(playerBetsAtom);
   const scores = useAtomValue(scoresAtom);
   const roundTricksWon = useAtomValue(roundTricksWonAtom);
-  const roundHistory = useAtomValue(roundHistoryAtom);
   const currentUser = useAtomValue(userAtom);
   const gameState = useAtomValue(gameStateAtom);
   const currentUserBet = useAtomValue(currentUserBetAtom);
@@ -178,37 +176,6 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
         </div>
       </div>
 
-      {roundHistory.length > 0 && (
-        <details className={styles.scoreHistory}>
-          <summary>Round score history ({roundHistory.length})</summary>
-          <div className={styles.scoreHistoryRows}>
-            {[...roundHistory].reverse().map((round) => (
-              <section className={styles.scoreHistoryRound} key={round.roundNumber}>
-                <h3>Round {round.roundNumber}</h3>
-                <div className={styles.scoreHistoryPlayers}>
-                  {Object.entries(round.playerScores).map(([playerId, result]) => {
-                    const playerIndex = activePlayers.findIndex((player) => player.id === playerId);
-                    const playerName = playerId === currentUserId
-                      ? 'You'
-                      : playerIndex >= 0 ? `Player ${playerIndex + 1}` : 'Player';
-                    return (
-                      <div className={styles.scoreHistoryEntry} key={playerId}>
-                        <strong>{playerName}</strong>
-                        <span>Bet {result.bet} · Won {result.tricksWon}</span>
-                        <span>
-                          +{result.roundPoints} ({result.trickPoints} tricks
-                          {result.exactBetBonus > 0 ? ` + ${result.exactBetBonus} exact bet` : ''})
-                        </span>
-                        <span>Total {result.cumulativeScore}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
-          </div>
-        </details>
-      )}
     </div>
   );
 };
