@@ -138,21 +138,6 @@
   line-height: 1;
 }
 
-.empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 64px;
-  text-align: center;
-  color: rgba(255, 255, 255, 0.72);
-}
-
-.empty .closeButton {
-  position: static;
-  height: 24px;
-}
-
 @media (max-width: 520px) {
   .backdrop { padding: 10px; }
   .dialog { width: 100%; max-width: 100%; }

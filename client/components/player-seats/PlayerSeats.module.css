@@ -40,19 +40,30 @@
   display: flex;
   gap: 5px;
   padding: 11px 17px;
-  overflow: hidden;
-  border: 4px solid #443326;
+  overflow: visible;
+  border: 0;
   border-radius: 40% / 17%;
-  background: #533c2b;
+  background: transparent;
   transform: rotate(-1deg);
 }
 
 .raftPlank {
+  position: relative;
   flex: 1;
   border: 1px solid rgba(57, 37, 24, 0.72);
   border-radius: 9px;
   background: linear-gradient(90deg, #75563a, #98734c 45%, #795a3d);
   box-shadow: inset 0 2px 3px rgba(240, 198, 137, 0.2), inset 0 -3px 4px rgba(38, 25, 17, 0.25);
+}
+
+.raftPlank:not(:last-child)::after {
+  position: absolute;
+  top: 0;
+  right: -5px;
+  bottom: 0;
+  width: 5px;
+  background: #533c2b;
+  content: '';
 }
 
 .raftPlank:nth-child(even) {
@@ -63,30 +74,16 @@
 .raftCrossbarBottom {
   position: absolute;
   z-index: 1;
-  left: 5%;
-  right: 5%;
+  left: 12px;
+  right: 12px;
   height: 13px;
   border: 2px solid #473326;
   border-radius: 8px;
   background: linear-gradient(#a27a50, #735438);
 }
 
-.raftCrossbar { top: 22px; }
-.raftCrossbarBottom { bottom: 21px; }
-
-.raftRope {
-  position: absolute;
-  z-index: 2;
-  top: 8px;
-  bottom: 8px;
-  width: 12px;
-  border: 3px solid #c2a16b;
-  border-radius: 10px;
-  opacity: 0.9;
-}
-
-.raftRopeLeft { left: 22px; }
-.raftRopeRight { right: 22px; }
+.raftCrossbar { top: 12px; }
+.raftCrossbarBottom { bottom: 12px; }
 
 .lastPlayedCard {
   position: relative;

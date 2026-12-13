@@ -25,6 +25,11 @@
   box-shadow: none;
 }
 
+.expanded {
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 5px;
+}
+
 .roomToggle {
   min-width: 2.2rem;
   height: 1.8rem;
@@ -61,7 +66,7 @@
   color: rgba(255, 255, 255, 0.7);
 }
 
-.roomPill:hover .eyeIcon {
+.roomPill .eyeIcon:hover {
   color: #fff;
 }
 
@@ -76,6 +81,13 @@
 
 .expanded .roomToggle {
   letter-spacing: normal;
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+.expanded .roomToggle:hover {
+  border-color: transparent;
 }
 
 .label {

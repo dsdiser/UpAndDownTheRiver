@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAtomValue } from 'jotai';
 import { X } from 'lucide-react';
-import { roundHistoryAtom, scoresAtom } from '../../state/gameAtoms';
+import { playerBetsAtom, roundHistoryAtom, scoresAtom } from '../../state/gameAtoms';
 import { roomMembersAtom, userAtom } from '../../state/userAtoms';
 import styles from './Scoreboard.module.css';
 
@@ -14,6 +14,7 @@ const Scoreboard: React.FC<ScoreboardProps> = ({ buttonClassName }) => {
   const [isOpen, setIsOpen] = useState(false);
   const history = useAtomValue(roundHistoryAtom);
   const scores = useAtomValue(scoresAtom);
+  const playerBets = useAtomValue(playerBetsAtom);
   const members = useAtomValue(roomMembersAtom);
   const user = useAtomValue(userAtom);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -29,6 +30,9 @@ const Scoreboard: React.FC<ScoreboardProps> = ({ buttonClassName }) => {
     const memberIndex = members.findIndex((member) => member.id === id);
     return `Player ${memberIndex >= 0 ? memberIndex + 1 : index + 1}`;
   };
+  const roundNumbers = history.length > 0
+    ? history.map((round) => round.roundNumber)
+    : [1];
 
   useEffect(() => {
     if (!isOpen) return;
@@ -58,49 +62,44 @@ const Scoreboard: React.FC<ScoreboardProps> = ({ buttonClassName }) => {
       }
     }}>
       <section className={styles.dialog} role="dialog" aria-modal="true" aria-label="Scoreboard">
-        {history.length === 0 && (
-          <div className={styles.empty}>
-            <span>No completed rounds yet.</span>
-            {closeButton}
-          </div>
-        )}
-        {history.length > 0 && (
-          <div className={styles.tableScroller}>
-            {closeButton}
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th scope="col" aria-label="Player names" />
-                  {history.map((round) => (
-                    <th scope="col" key={round.roundNumber}>
-                      <span className={styles.roundHeader}>Round {round.roundNumber}</span>
-                    </th>
-                  ))}
-                  <th scope="col" className={styles.totalHeader}>Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {playerIds.map((id, index) => (
-                  <tr key={id}>
-                    <th scope="row">{playerName(id, index)}</th>
-                    {history.map((round) => {
-                      const result = round.playerScores[id];
-                      return <td key={round.roundNumber}>
-                        {result ? (
-                          <div className={styles.roundCell}>
-                            <strong>{result.roundPoints}</strong>
-                            <span>{result.bet}</span>
-                          </div>
-                        ) : '—'}
-                      </td>;
-                    })}
-                    <td className={styles.totalCell}><strong>{scores[id] ?? history.at(-1)?.playerScores[id]?.cumulativeScore ?? 0}</strong></td>
-                  </tr>
+        <div className={styles.tableScroller}>
+          {closeButton}
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th scope="col" aria-label="Player names" />
+                {roundNumbers.map((roundNumber) => (
+                  <th scope="col" key={roundNumber}>
+                    <span className={styles.roundHeader}>Round {roundNumber}</span>
+                  </th>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                <th scope="col" className={styles.totalHeader}>Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {playerIds.map((id, index) => (
+                <tr key={id}>
+                  <th scope="row">{playerName(id, index)}</th>
+                  {roundNumbers.map((roundNumber) => {
+                    const result = history.find((round) => round.roundNumber === roundNumber)?.playerScores[id];
+                    const pendingBet = history.length === 0 ? playerBets[id] : null;
+                    return <td key={roundNumber}>
+                      {result ? (
+                        <div className={styles.roundCell}>
+                          <strong>{result.roundPoints}</strong>
+                          <span>{result.bet}</span>
+                        </div>
+                      ) : pendingBet !== null && pendingBet !== undefined ? (
+                        <div className={styles.roundCell}><span>{pendingBet}</span></div>
+                      ) : history.length === 0 ? null : '—'}
+                    </td>;
+                  })}
+                  <td className={styles.totalCell}><strong>{scores[id] ?? history.at(-1)?.playerScores[id]?.cumulativeScore ?? 0}</strong></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>,
     document.body

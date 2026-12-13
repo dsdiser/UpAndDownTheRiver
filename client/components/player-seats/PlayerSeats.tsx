@@ -115,11 +115,9 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
             {Array.from({ length: 5 }, (_, index) => (
               <span className={styles.raftPlank} key={index} />
             ))}
+            <div className={styles.raftCrossbar} aria-hidden="true" />
+            <div className={styles.raftCrossbarBottom} aria-hidden="true" />
           </div>
-          <div className={styles.raftCrossbar} aria-hidden="true" />
-          <div className={styles.raftCrossbarBottom} aria-hidden="true" />
-          <span className={`${styles.raftRope} ${styles.raftRopeLeft}`} aria-hidden="true" />
-          <span className={`${styles.raftRope} ${styles.raftRopeRight}`} aria-hidden="true" />
           {isBettingPhase && (playerHandSizes[currentUserId ?? ''] ?? 0) > 0 ? (
             <div className={styles.raftBetControls}>
               <input
