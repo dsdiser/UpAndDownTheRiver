@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { createStore } from 'jotai/vanilla';
 import { applyHandMessage, applyHandSizeMessage } from '../../client/hooks/websocket-hand-state';
+import { playerHandAtom, playerHandSizesAtom } from '../../client/state/gameAtoms';
+import { applyRoomMessageAtom } from '../../client/state/room-message-atom';
 import { GameState } from '../../client/types/gameState';
 import { MessageType, type CardPlayedMessage, type GameStateSyncMessage } from '../../types/messages';
 
@@ -40,6 +43,17 @@ describe('hand updates from game messages', () => {
     const afterPlay = applyHandMessage(['hearts_04'], 'u1', played);
     expect(afterPlay).toEqual([]);
     expect(applyHandMessage(afterPlay, 'u1', nextRound)).toEqual(['spades_02', 'diamonds_J']);
+
+    const store = createStore();
+    const observedHands: number[] = [];
+    const unsubscribe = store.sub(playerHandSizesAtom, () => {
+      observedHands.push(store.get(playerHandAtom).length);
+    });
+    store.set(applyRoomMessageAtom, nextRound);
+    store.set(applyRoomMessageAtom, { ...base, type: MessageType.Joined, hasGame: false });
+    unsubscribe();
+
+    expect(observedHands).toEqual([2, 0]);
   });
 
   it('does not remove another player’s card', () => {
