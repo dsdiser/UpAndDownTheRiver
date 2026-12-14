@@ -40,7 +40,7 @@ const RoomInput: React.FC<RoomInputProps> = ({ initialRoomId = '' }) => {
       {!isInIframe && <div className={`${styles.overlay} ${isExpanded ? styles.expanded : styles.collapsed}`}>
       <button
         type="button"
-        className={`${styles.roomToggle} ${!isExpanded ? styles.roomPill : ''}`}
+        className={`toolbar-button ${isExpanded ? styles.expandedToggle : styles.roomPill}`}
         onClick={(event) => {
           if (!isExpanded && (event.target as HTMLElement).closest(`.${styles.eyeIcon}`)) {
             setIsRoomIdVisible((visible) => !visible);
@@ -93,7 +93,7 @@ const RoomInput: React.FC<RoomInputProps> = ({ initialRoomId = '' }) => {
       </button>
       </>}
       </div>}
-      <Scoreboard buttonClassName={styles.roomToggle} />
+      <Scoreboard buttonClassName="toolbar-button" />
     </div>
   );
 };

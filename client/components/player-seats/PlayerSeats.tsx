@@ -11,7 +11,6 @@ import {
   playerBetsAtom,
   playerHandSizesAtom,
   lastPlayedCardAtom,
-  scoresAtom,
   roundTricksWonAtom,
 } from '../../state/gameAtoms';
 import { gameStateAtom } from '../../state/gameStateAtom';
@@ -27,7 +26,6 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
   const playerHandSizes = useAtomValue(playerHandSizesAtom);
   const lastPlayedCard = useAtomValue(lastPlayedCardAtom);
   const playerBets = useAtomValue(playerBetsAtom);
-  const scores = useAtomValue(scoresAtom);
   const roundTricksWon = useAtomValue(roundTricksWonAtom);
   const currentUser = useAtomValue(userAtom);
   const gameState = useAtomValue(gameStateAtom);
@@ -74,7 +72,6 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
     const member = memberMap.get(playerId);
     const seatHandSize = playerHandSizes[playerId] ?? 0;
     const bet = playerBets[playerId];
-    const score = scores[playerId] ?? 0;
 
     return (
       <div
@@ -94,7 +91,6 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
                 {seatHandSize} card{seatHandSize !== 1 ? 's' : ''}
               </span>
             )}
-            <span className={styles.stat}>Score: {score}</span>
             <span className={styles.stat}>Tricks won: {roundTricksWon[playerId] ?? 0}</span>
             {bet !== null && bet !== undefined && <span className={styles.stat}>Bet: {bet}</span>}
           </div>
