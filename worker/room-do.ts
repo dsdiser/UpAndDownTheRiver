@@ -310,6 +310,12 @@ export class RoomDO implements DurableObjectClass {
       if (!isRecord(msg) || !isString(msg.roomId)) return;
 
       if (isJoinMessage(msg)) {
+        const existing = Array.from(this.connections.get(msg.roomId) ?? [])
+          .find((member) => member.ws === ws);
+        if (existing && existing.userId !== msg.userId) return;
+        for (const [otherRoom, members] of this.connections) {
+          if (otherRoom !== msg.roomId && Array.from(members).some((member) => member.ws === ws)) return;
+        }
         this.addMemberToRoom(msg.roomId, { userId: msg.userId, avatar: msg.avatar, ws });
         this.broadcast(
           msg.roomId,
@@ -332,7 +338,10 @@ export class RoomDO implements DurableObjectClass {
         return;
       }
       // for other message types, the user must already be a member of the room
-      if (!msg.userId || !isString(msg.userId) || !this.hasMember(msg.roomId, msg.userId)) return;
+      if (!msg.userId || !isString(msg.userId) ||
+          !Array.from(this.connections.get(msg.roomId) ?? []).some(
+            (member) => member.ws === ws && member.userId === msg.userId
+          )) return;
 
       if (msg.type == MessageType.GameStart && isGameStartMessage(msg)) {
         await this.handleGameStart(msg);
@@ -362,10 +371,13 @@ export class RoomDO implements DurableObjectClass {
   addMemberToRoom(roomId: string, member: RoomMember) {
     if (!this.connections.has(roomId)) this.connections.set(roomId, new Set<RoomMember>());
     const set = this.connections.get(roomId)!;
-    // Remove any existing member with same ws
+    // A reconnect replaces the old socket for the same player.
     for (const m of set) {
-      if (m.ws === member.ws) {
+      if (m.ws === member.ws || m.userId === member.userId) {
         set.delete(m);
+        if (m.ws !== member.ws) {
+          try { m.ws.close(1000, 'Reconnected'); } catch { /* Already closed. */ }
+        }
       }
     }
     set.add(member);

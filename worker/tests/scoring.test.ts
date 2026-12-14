@@ -123,6 +123,29 @@ function createMockState() {
 }
 
 describe('RoomDO scoring flow', () => {
+  it('rejects moves sent through another player’s socket', async () => {
+    const room = new RoomDO(createMockState(), {});
+    const u1 = new MockWS();
+    const u2 = new MockWS();
+    room.addMemberToRoom('r1', { userId: 'u1', ws: u1 as any });
+    room.addMemberToRoom('r1', { userId: 'u2', ws: u2 as any });
+    const game = buildInitialGameState('r1', 10, [{ id: 'u1' }, { id: 'u2' }]);
+    room.roomStates.set('r1', game);
+    await room.webSocketMessage(u1 as any, JSON.stringify({
+      type: 'bet:placed', roomId: 'r1', userId: 'u2', bet: 0, id: 'spoof',
+    }));
+    expect(game.playerBets.u2).toBeNull();
+  });
+
+  it('replaces a reconnected socket without removing its seat when the old socket closes', () => {
+    const room = new RoomDO(createMockState(), {});
+    const oldSocket = new MockWS();
+    const newSocket = new MockWS();
+    room.addMemberToRoom('r1', { userId: 'u1', ws: oldSocket as any });
+    room.addMemberToRoom('r1', { userId: 'u1', ws: newSocket as any });
+    room.removeSocketFromAllRooms(oldSocket);
+    expect(room.listMembers('r1')).toEqual([{ id: 'u1', avatar: undefined }]);
+  });
   it('accepts one integer bet per player and rejects duplicate or fractional bets', async () => {
     const room = new RoomDO(createMockState(), {});
     const u1 = new MockWS();
