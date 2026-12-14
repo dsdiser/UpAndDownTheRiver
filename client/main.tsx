@@ -13,6 +13,7 @@ import { GameState } from './types/gameState';
 import { AvatarOverlay } from './components/avatar-overlay/AvatarOverlay';
 import LoadingScreen from './components/loading-screen/LoadingScreen';
 import RoomInput from './components/room-input/RoomInput';
+import SettingsMenu from './components/settings-menu/SettingsMenu';
 import MainMenu from './components/main-menu/MainMenu';
 import Game from './components/game/Game';
 import { preloadCardImages } from './types/cards';
@@ -81,6 +82,7 @@ const RiverApp: React.FC = () => {
   return (
     <WebsocketContext.Provider value={send}>
       <RoomInput initialRoomId={instanceId} />
+      <SettingsMenu showAbout={!inIframe} />
       {gameState === GameState.WaitingForPlayers && (
         <AvatarOverlay
           users={roomMembers.map((m) => ({ id: m.id, avatar: m.avatar }))}

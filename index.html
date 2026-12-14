@@ -8,28 +8,7 @@
   </head>
 
   <body>
-    <a
-      id="about-link"
-      class="about-link toolbar-button"
-      href="/about.html"
-      aria-label="About this project"
-      style="display: none"
-      >About</a
-    >
     <div id="app"></div>
     <script type="module" src="/client/main.tsx"></script>
-    <script>
-      (function () {
-        try {
-          // If top === self the page is not in an iframe, so show the link.
-          if (window.top === window.self) {
-            var a = document.getElementById('about-link');
-            if (a) a.style.display = '';
-          }
-        } catch (e) {
-          // Accessing window.top can throw on cross-origin frames — treat as in-iframe and keep hidden.
-        }
-      })();
-    </script>
   </body>
 </html>

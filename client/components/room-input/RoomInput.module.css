@@ -35,6 +35,10 @@
   justify-content: space-between;
 }
 
+.toggle:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .eyeIcon {
   display: inline-flex;
   align-items: center;

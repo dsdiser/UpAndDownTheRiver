@@ -1,0 +1,53 @@
+import { useEffect, useRef, useState } from 'react';
+import RoundCount from '../round-count/RoundCount';
+import styles from './SettingsMenu.module.css';
+
+export default function SettingsMenu({ showAbout }: { showAbout: boolean }) {
+  const [open, setOpen] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const dismissOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !container.current?.contains(event.target)) setOpen(false);
+    };
+    const dismissOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      setOpen(false);
+      if (container.current?.contains(document.activeElement)) button.current?.focus();
+    };
+    document.addEventListener('pointerdown', dismissOutside);
+    document.addEventListener('keydown', dismissOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside);
+      document.removeEventListener('keydown', dismissOnEscape);
+    };
+  }, [open]);
+
+  return (
+    <div className={styles.menu} data-open={open} ref={container}>
+      <button
+        type="button"
+        className={`toolbar-button ${styles.toggle}`}
+        aria-label={open ? 'Close game settings' : 'Game settings'}
+        aria-expanded={open}
+        aria-controls="game-settings"
+        onClick={() => setOpen((previous) => !previous)}
+        ref={button}
+      >
+        <span className={styles.icon} aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </span>
+      </button>
+      <div id="game-settings" className={styles.panel} inert={!open} aria-hidden={!open}>
+        <div className={styles.roundsRow}>
+          <RoundCount id="settings-round-count" />
+        </div>
+        {showAbout && <a className={styles.aboutLink} href="/about.html">About</a>}
+      </div>
+    </div>
+  );
+}

@@ -10,3 +10,8 @@ export function maxHandSizeForPlayers(playerCount: number, deckSize = 52): numbe
 export function maxRoundsForPlayers(playerCount: number, deckSize = 52): number {
   return 2 * maxHandSizeForPlayers(playerCount, deckSize) - 1;
 }
+
+export function roundCountBounds(connectedIds: string[], currentRound = 1, seatedIds: string[] = []) {
+  const playerCount = new Set([...connectedIds, ...seatedIds]).size;
+  return { min: currentRound, max: Math.max(currentRound, maxRoundsForPlayers(playerCount)) };
+}

@@ -51,6 +51,9 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
     case MessageType.LobbyRoundCount:
       set(lobbyRoundCountAtom, parsedMessage.roundCount);
       break;
+    case MessageType.GameRoundCount:
+      set(gameRoundAtom, (round) => round && { ...round, count: parsedMessage.roundCount });
+      break;
     case MessageType.GameStart:
       set(gameStateAtom, GameState.Betting);
       break;

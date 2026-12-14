@@ -1,11 +1,11 @@
 import React, { useState, useContext } from 'react';
 import styles from './MainMenu.module.css';
-import { lobbyRoundCountAtom, roomMembersAtom } from '../../state/userAtoms';
+import { roomMembersAtom } from '../../state/userAtoms';
 import { MessageType } from '../../../types/messages';
 import { useAtomValue } from 'jotai';
 import { WebsocketContext } from '../../context/WebsocketContext';
-import { MAX_PLAYERS, maxRoundsForPlayers } from '../../../types/game-limits';
-import NumberStepper from '../number-stepper/NumberStepper';
+import { MAX_PLAYERS } from '../../../types/game-limits';
+import RoundCount from '../round-count/RoundCount';
 
 interface MainMenuProps {
   isConnected: boolean;
@@ -15,8 +15,6 @@ const MainMenu: React.FC<MainMenuProps> = ({ isConnected }) => {
   const send = useContext(WebsocketContext);
   const roomMembers = useAtomValue(roomMembersAtom);
   const [requestSent, setRequestSent] = useState(false);
-  const roundCount = useAtomValue(lobbyRoundCountAtom);
-  const maxRounds = maxRoundsForPlayers(roomMembers.length);
 
   const handleStartGame = () => {
     if (!isConnected || requestSent) return;
@@ -38,16 +36,7 @@ const MainMenu: React.FC<MainMenuProps> = ({ isConnected }) => {
       </div>
 
       <div className={styles.rounds}>
-        <label htmlFor="lobby-round-count">Rounds</label>
-        <NumberStepper
-          id="lobby-round-count"
-          label="rounds"
-          value={roundCount}
-          min={1}
-          max={maxRounds}
-          onChange={(roundCount) => send({ type: MessageType.LobbyRoundCount, roundCount })}
-          disabled={!isConnected || requestSent}
-        />
+        <RoundCount id="lobby-round-count" disabled={!isConnected || requestSent} />
       </div>
 
       <button

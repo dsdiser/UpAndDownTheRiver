@@ -7,10 +7,10 @@
   border: 3px solid #2e9cf0;
   border-radius: 3px;
   background: #2e9cf0;
-  box-shadow:
+  box-shadow: var(--stepper-frame-shadow,
     0 0 0 3px #b8dcff,
     0 0 0 6px #b8dcff,
-    0 5px 0 6px rgba(17, 54, 93, 0.75);
+    0 5px 0 6px rgba(17, 54, 93, 0.75));
   image-rendering: pixelated;
 }
 
@@ -18,15 +18,15 @@
   appearance: textfield;
   -moz-appearance: textfield;
   box-sizing: border-box;
-  width: 58px;
-  height: 48px;
+  width: var(--stepper-input-width, 58px);
+  height: var(--stepper-height, 48px);
   padding: 0;
   border: 0;
   border-radius: 0;
   background: #f7f4ff;
   color: #168de0;
   font-family: inherit;
-  font-size: 22px;
+  font-size: var(--stepper-input-font-size, 22px);
   font-weight: 700;
   line-height: normal;
   text-align: center;
@@ -58,8 +58,8 @@
   display: flex;
   flex-direction: column;
   align-self: stretch;
-  width: 30px;
-  height: 48px;
+  width: var(--stepper-arrow-width, 30px);
+  height: var(--stepper-height, 48px);
   background: #2e9cf0;
   border-left: 0;
 }
@@ -80,8 +80,8 @@
 }
 
 .stepButton svg {
-  width: 18px;
-  height: 18px;
+  width: var(--stepper-arrow-size, 18px);
+  height: var(--stepper-arrow-size, 18px);
   stroke-width: 3;
 }
 

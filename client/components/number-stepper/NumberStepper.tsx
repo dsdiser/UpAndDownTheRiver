@@ -10,13 +10,15 @@ interface NumberStepperProps {
   max: number;
   onChange: (value: number) => void;
   disabled?: boolean;
+  commitOnBlur?: boolean;
   confirm?: { label: string; onClick: () => void; submitted: boolean };
 }
 
 export default function NumberStepper({
-  id, label, value, min, max, onChange, disabled, confirm,
+  id, label, value, min, max, onChange, disabled, confirm, commitOnBlur,
 }: NumberStepperProps) {
   const [editingEmptyValue, setEditingEmptyValue] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
   const currentValue = value ?? min;
   const changeValue = (next: number) => {
     setEditingEmptyValue(false);
@@ -32,8 +34,12 @@ export default function NumberStepper({
         disabled={disabled}
         min={min}
         max={max}
-        value={editingEmptyValue ? '' : value ?? ''}
+        value={draft ?? (editingEmptyValue ? '' : value ?? '')}
         onChange={(event) => {
+          if (commitOnBlur) {
+            setDraft(event.target.value);
+            return;
+          }
           const next = event.target.valueAsNumber;
           if (Number.isNaN(next)) {
             setEditingEmptyValue(true);
@@ -42,7 +48,14 @@ export default function NumberStepper({
             changeValue(Math.trunc(next));
           }
         }}
-        onBlur={() => setEditingEmptyValue(false)}
+        onBlur={() => {
+          if (draft !== null && draft !== '') changeValue(Math.trunc(Number(draft)));
+          setDraft(null);
+          setEditingEmptyValue(false);
+        }}
+        onKeyDown={(event) => {
+          if (commitOnBlur && event.key === 'Enter') event.currentTarget.blur();
+        }}
         aria-label={label}
       />
       <div className={styles.stepper}>

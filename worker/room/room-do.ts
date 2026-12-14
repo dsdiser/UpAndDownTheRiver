@@ -1,6 +1,6 @@
 import type { DurableObjectClass, DurableObjectState, WebSocket } from '@cloudflare/workers-types';
 import { MessageType } from '../../types/messages';
-import { MAX_PLAYERS, ROOM_FULL_CLOSE_CODE, maxRoundsForPlayers } from '../../types/game-limits';
+import { MAX_PLAYERS, ROOM_FULL_CLOSE_CODE, roundCountBounds } from '../../types/game-limits';
 import type { BetPlacedMessage, CardPlayRequestMessage, GameStartMessage } from '../../types/messages';
 import { GameState } from '../../client/types/gameState';
 import { buildInitialGameState, dealCardsForRound, isRoundComplete, type RoomGameState } from '../game/state';
@@ -72,16 +72,24 @@ export class RoomDO implements DurableObjectClass {
     );
   }
 
-  private async setLobbyRoundCount(roomId: string, requested: unknown) {
+  private async setRoundCount(roomId: string, requested: unknown) {
     if (typeof requested !== 'number' || !Number.isSafeInteger(requested)) return;
     const game = await this.games.getRoomGameState(roomId);
-    if (game && game.phase !== GameState.GameEnded) return;
-
-    const playerCount = this.connections.listMembers(roomId).length;
-    const roundCount = Math.max(1, Math.min(requested, maxRoundsForPlayers(playerCount)));
-    await this.games.setLobbyRoundCount(roomId, roundCount);
+    const activeGame = game?.phase === GameState.Betting || game?.phase === GameState.PlayingTricks
+      ? game
+      : null;
+    const connectedIds = this.connections.listMembers(roomId).map(({ id }) => id);
+    const { min, max } = roundCountBounds(connectedIds, activeGame?.roundNumber, activeGame?.turnOrder);
+    const roundCount = Math.max(min, Math.min(requested, max));
+    if (activeGame) {
+      activeGame.roundCount = roundCount;
+      activeGame.maxHandSize = Math.ceil(roundCount / 2);
+      await this.games.saveRoomGameState(roomId, activeGame);
+    } else {
+      await this.games.setLobbyRoundCount(roomId, roundCount);
+    }
     this.broadcast(roomId, JSON.stringify({
-      type: MessageType.LobbyRoundCount,
+      type: activeGame ? MessageType.GameRoundCount : MessageType.LobbyRoundCount,
       userId: 'server',
       roomId,
       id: `${roomId}:${Date.now()}`,
@@ -258,7 +266,7 @@ export class RoomDO implements DurableObjectClass {
       if (msg.type == MessageType.GameStart && isGameStartMessage(msg)) {
         await this.handleGameStart(msg);
       } else if (msg.type === MessageType.LobbyRoundCount) {
-        await this.setLobbyRoundCount(msg.roomId, msg.roundCount);
+        await this.setRoundCount(msg.roomId, msg.roundCount);
       } else if (msg.type == MessageType.BetPlaced && isBetPlacedMessage(msg)) {
         await this.handleBetPlaced(msg);
       } else if (msg.type == MessageType.CardPlayRequest && isCardPlayRequestMessage(msg)) {

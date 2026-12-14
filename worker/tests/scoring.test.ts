@@ -155,6 +155,33 @@ function createMockState() {
 }
 
 describe('RoomDO scoring flow', () => {
+  it('resizes an active game within its bounds without replacing the current hand', async () => {
+    const room = new RoomDO(createMockState(), {});
+    const socket = new MockWS();
+    room.connections.addMemberToRoom('r1', { userId: 'u1', ws: socket as any });
+    const send = (message: object) => room.webSocketMessage(socket as any, JSON.stringify({
+      roomId: 'r1', userId: 'u1', id: 'message', ...message,
+    }));
+    await send({ type: 'game:start' });
+    await send({ type: 'bet:placed', bet: 1 });
+    const first = (await room.games.getRoomGameState('r1'))!;
+    await send({ type: 'card:play:request', card: first.playerHands.u1[0] });
+    const second = (await room.games.getRoomGameState('r1'))!;
+    const hand = [...second.playerHands.u1];
+    expect(second.roundNumber).toBe(2);
+    await send({ type: 'lobby:round-count', roundCount: 99 });
+    expect(second.roundCount).toBe(19);
+    await send({ type: 'lobby:round-count', roundCount: 1 });
+    expect(second.roundCount).toBe(2);
+    expect(second.playerHands.u1).toEqual(hand);
+    expect(JSON.parse(socket.sent.at(-1)!)).toMatchObject({ type: 'game:round-count', roundCount: 2 });
+    await send({ type: 'bet:placed', bet: 2 });
+    for (const card of hand) await send({ type: 'card:play:request', card });
+    const ended = (await room.games.getRoomGameState('r1'))!;
+    expect(ended.phase).toBe(GameState.GameEnded);
+    expect(ended.roundHistory).toHaveLength(2);
+  });
+
   it('plays exactly the configured number of rounds and scores the final round', async () => {
     const room = new RoomDO(createMockState(), {});
     const socket = new MockWS();

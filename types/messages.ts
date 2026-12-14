@@ -15,6 +15,7 @@ export enum MessageType {
   Joined = 'room:joined',
   Presence = 'presence',
   LobbyRoundCount = 'lobby:round-count',
+  GameRoundCount = 'game:round-count',
 }
 
 export type CardFace = string;
@@ -161,6 +162,7 @@ export type IncomingMessage =
   | TurnUpdateMessage
   | GameEndMessage
   | LobbyRoundCountMessage
+  | (BaseMessage & { type: MessageType.GameRoundCount; roundCount: number })
   | PresenceMessage;
 
 export type OutgoingMessage = IncomingMessage | ({ type: string } & Record<string, unknown>);
