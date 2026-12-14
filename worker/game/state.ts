@@ -1,12 +1,14 @@
 import { allPlayingCards } from '../../client/types/cards';
 import { GameState } from '../../client/types/gameState';
 import type { CardFace, PlayedCard, RoundScoreRecord } from '../../types/messages';
+import { maxHandSizeForPlayers, maxRoundsForPlayers } from '../../types/game-limits';
 import { dealCardsFromPile, seededShuffle } from './cards';
 
 export type RoomGameState = {
   phase: GameState;
   seed: number;
   roundNumber: number;
+  roundCount?: number;
   handSize: number;
   roundDirection: 'up' | 'down';
   maxHandSize: number;
@@ -30,12 +32,18 @@ export type RoomGameState = {
 export function buildInitialGameState(
   _roomId: string,
   seed: number,
-  members: Array<{ id: string; avatar?: string }>
+  members: Array<{ id: string; avatar?: string }>,
+  requestedRoundCount?: number
 ): RoomGameState {
   const cardDeck = allPlayingCards.map((card) => card.face);
   const shuffledDeck = seededShuffle(cardDeck, seed);
   const turnOrder = members.map((member) => member.id);
-  const maxHandSize = Math.min(10, Math.floor(shuffledDeck.length / Math.max(turnOrder.length, 1)));
+  const roundCount = requestedRoundCount === undefined
+    ? undefined
+    : Math.min(requestedRoundCount, maxRoundsForPlayers(turnOrder.length, cardDeck.length));
+  const maxHandSize = roundCount === undefined
+    ? maxHandSizeForPlayers(turnOrder.length, cardDeck.length)
+    : Math.ceil(roundCount / 2);
   const handSize = 1;
 
   // Deal initial cards
@@ -51,6 +59,7 @@ export function buildInitialGameState(
     phase: GameState.Betting,
     seed,
     roundNumber: 1,
+    roundCount,
     handSize,
     roundDirection: 'up',
     maxHandSize,
@@ -95,6 +104,9 @@ export function dealCardsForRound(
   gameState: RoomGameState,
   currentMembers?: Array<{ id: string; avatar?: string }>
 ): RoomGameState | null {
+  const nextRoundNumber = gameState.roundNumber + 1;
+  if (gameState.roundCount !== undefined && nextRoundNumber > gameState.roundCount) return null;
+
   let newHandSize = gameState.handSize;
   let newDirection = gameState.roundDirection;
 
@@ -113,13 +125,22 @@ export function dealCardsForRound(
     }
   }
 
-  if (gameState.roundDirection === 'up') {
-    if (gameState.handSize < gameState.maxHandSize) {
+  const maxHandSize = Math.min(
+    gameState.maxHandSize,
+    maxHandSizeForPlayers(updatedTurnOrder.length, gameState.sortedDeck.length)
+  );
+  if (gameState.roundCount !== undefined) {
+    // Even-length games play the peak hand size twice.
+    const roundsRemaining = gameState.roundCount - gameState.roundNumber;
+    newHandSize = Math.min(nextRoundNumber, roundsRemaining, maxHandSize);
+    newDirection = nextRoundNumber > roundsRemaining ? 'down' : 'up';
+  } else if (gameState.roundDirection === 'up') {
+    if (gameState.handSize < maxHandSize) {
       newHandSize = gameState.handSize + 1;
     } else {
       // Reached max, switch to going down
       newDirection = 'down';
-      newHandSize = gameState.maxHandSize - 1;
+      newHandSize = maxHandSize - 1;
     }
   } else {
     // roundDirection === 'down'
@@ -130,10 +151,11 @@ export function dealCardsForRound(
       return null;
     }
   }
+  if (newHandSize < 1) return null;
+  newHandSize = Math.min(newHandSize, maxHandSize);
 
   // Each round gets a fresh shuffled deck. Mix the round number into the game
   // seed so each round has a reproducible, different shuffle.
-  const nextRoundNumber = gameState.roundNumber + 1;
   const roundSeed = (gameState.seed ^ Math.imul(nextRoundNumber, 0x9e3779b9)) >>> 0;
   const shuffledDeck = seededShuffle(gameState.sortedDeck, roundSeed);
 
@@ -171,6 +193,7 @@ export function dealCardsForRound(
     ...gameState,
     phase: GameState.Betting,
     roundNumber: nextRoundNumber,
+    maxHandSize,
     handSize: newHandSize,
     roundDirection: newDirection,
     trumpCard: newTrumpCard,

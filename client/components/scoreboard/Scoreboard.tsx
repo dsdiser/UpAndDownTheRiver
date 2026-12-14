@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAtomValue } from 'jotai';
 import { X } from 'lucide-react';
-import { playerBetsAtom, roundHistoryAtom, scoresAtom } from '../../state/gameAtoms';
-import { roomMembersAtom, userAtom } from '../../state/userAtoms';
+import { gameRoundAtom, playerBetsAtom, roundHistoryAtom, scoresAtom } from '../../state/gameAtoms';
+import { lobbyRoundCountAtom, roomMembersAtom, userAtom } from '../../state/userAtoms';
 import styles from './Scoreboard.module.css';
 
 interface ScoreboardProps {
@@ -15,24 +15,28 @@ const Scoreboard: React.FC<ScoreboardProps> = ({ buttonClassName }) => {
   const history = useAtomValue(roundHistoryAtom);
   const scores = useAtomValue(scoresAtom);
   const playerBets = useAtomValue(playerBetsAtom);
+  const gameRound = useAtomValue(gameRoundAtom);
+  const lobbyRoundCount = useAtomValue(lobbyRoundCountAtom);
   const members = useAtomValue(roomMembersAtom);
   const user = useAtomValue(userAtom);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
   const playerIds = useMemo(() => {
-    const ids = [...new Set([...Object.keys(scores), ...history.flatMap((round) => Object.keys(round.playerScores))])];
-    return ids;
-  }, [scores, history]);
+    if (!gameRound) return members.map(({ id }) => id);
+    return [...new Set([...Object.keys(scores), ...history.flatMap((round) => Object.keys(round.playerScores))])];
+  }, [gameRound, members, scores, history]);
 
   const playerName = (id: string, index: number) => {
     if (id === user?.id) return 'You';
     const memberIndex = members.findIndex((member) => member.id === id);
     return `Player ${memberIndex >= 0 ? memberIndex + 1 : index + 1}`;
   };
-  const roundNumbers = history.length > 0
-    ? history.map((round) => round.roundNumber)
-    : [1];
+  const historyByRound = new Map(history.map((round) => [round.roundNumber, round.playerScores]));
+  const roundCount = gameRound
+    ? Math.max(gameRound.count ?? gameRound.number, history.at(-1)?.roundNumber ?? 0)
+    : lobbyRoundCount;
+  const roundNumbers = Array.from({ length: roundCount }, (_, index) => index + 1);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -77,26 +81,29 @@ const Scoreboard: React.FC<ScoreboardProps> = ({ buttonClassName }) => {
               </tr>
             </thead>
             <tbody>
-              {playerIds.map((id, index) => (
-                <tr key={id}>
-                  <th scope="row">{playerName(id, index)}</th>
-                  {roundNumbers.map((roundNumber) => {
-                    const result = history.find((round) => round.roundNumber === roundNumber)?.playerScores[id];
-                    const pendingBet = history.length === 0 ? playerBets[id] : null;
-                    return <td key={roundNumber}>
-                      {result ? (
-                        <div className={styles.roundCell}>
-                          <strong>{result.roundPoints}</strong>
-                          <span>{result.bet}</span>
-                        </div>
-                      ) : pendingBet !== null && pendingBet !== undefined ? (
-                        <div className={styles.roundCell}><span>{pendingBet}</span></div>
-                      ) : history.length === 0 ? null : '—'}
-                    </td>;
-                  })}
-                  <td className={styles.totalCell}><strong>{scores[id] ?? history.at(-1)?.playerScores[id]?.cumulativeScore ?? 0}</strong></td>
-                </tr>
-              ))}
+              {playerIds.map((id, index) => {
+                const lastResult = history.findLast((round) => round.playerScores[id])?.playerScores[id];
+                return (
+                  <tr key={id}>
+                    <th scope="row">{playerName(id, index)}</th>
+                    {roundNumbers.map((roundNumber) => {
+                      const result = historyByRound.get(roundNumber)?.[id];
+                      const bet = result?.bet ?? (roundNumber === gameRound?.number ? playerBets[id] : null);
+                      return (
+                        <td key={roundNumber}>
+                          <div className={styles.roundCell}>
+                            <strong>{result?.roundPoints ?? '—'}</strong>
+                            {bet != null && <span>{bet}</span>}
+                          </div>
+                        </td>
+                      );
+                    })}
+                    <td className={styles.totalCell}>
+                      <strong>{lastResult ? scores[id] ?? lastResult.cumulativeScore : '—'}</strong>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

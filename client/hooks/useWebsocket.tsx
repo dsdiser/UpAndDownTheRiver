@@ -12,6 +12,7 @@ import { type appType } from '../../worker/main';
 import { joinCredentialAtom, userAtom } from '../state/userAtoms';
 import { getProxiedUrl } from '../utils/url-proxy';
 import { reconnectSocket } from './reconnect-socket';
+import { MAX_PLAYERS, ROOM_FULL_CLOSE_CODE } from '../../types/game-limits';
 
 function createMessageId() {
   return Math.random().toString(36).substring(2) + Date.now().toString(36);
@@ -80,7 +81,9 @@ export function useWebsocket(roomId: string) {
       (event) => {
         wsRef.current = null;
         setConnectionStatus(WebSocket.CLOSED);
-        if (event?.code === 4001 || event?.code === 4003) {
+        if (event?.code === ROOM_FULL_CLOSE_CODE) {
+          setConnectionError(`Room is full (${MAX_PLAYERS} players). Reload to try again.`);
+        } else if (event?.code === 4001 || event?.code === 4003) {
           setConnectionError(event.code === 4001 ? 'This seat is open in another connection.' : 'Your identity could not be verified. Reload to sign in again.');
         }
       }

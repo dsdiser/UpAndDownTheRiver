@@ -1,5 +1,6 @@
 import type { DurableObjectStorage } from '@cloudflare/workers-types';
 import type { RoomGameState } from '../game/state';
+import { DEFAULT_ROUND_COUNT, maxRoundsForPlayers } from '../../types/game-limits';
 
 const GAME_STATE_KEY_PREFIX = 'gameState:';
 
@@ -8,12 +9,27 @@ export function gameStateKey(roomId: string) {
 }
 
 const ROOM_EXPIRY_PREFIX = 'roomExpiry:';
+const LOBBY_ROUNDS_PREFIX = 'lobbyRounds:';
 const EMPTY_ROOM_GRACE_MS = 5 * 60 * 1000;
 
 export class RoomStorage {
   private readonly roomStates = new Map<string, RoomGameState>();
 
   constructor(private readonly storage: DurableObjectStorage) {}
+
+  async getLobbyRoundCount(roomId: string, playerCount: number) {
+    const preferred = await this.storage.get<number>(LOBBY_ROUNDS_PREFIX + roomId);
+    return Math.min(preferred ?? DEFAULT_ROUND_COUNT, maxRoundsForPlayers(playerCount));
+  }
+
+  async setLobbyRoundCount(roomId: string, roundCount: number) {
+    await this.storage.put(LOBBY_ROUNDS_PREFIX + roomId, roundCount);
+  }
+
+  private async deleteRoom(roomId: string) {
+    this.roomStates.delete(roomId);
+    await this.storage.delete([gameStateKey(roomId), LOBBY_ROUNDS_PREFIX + roomId]);
+  }
 
   private async scheduleNextExpiry() {
     const deadlines = await this.storage.list<number>({ prefix: ROOM_EXPIRY_PREFIX });
@@ -33,8 +49,7 @@ export class RoomStorage {
       if (deadline > Date.now()) continue;
       const roomId = key.slice(ROOM_EXPIRY_PREFIX.length);
       if (!hasConnections(roomId)) {
-        this.roomStates.delete(roomId);
-        await this.storage.delete(gameStateKey(roomId));
+        await this.deleteRoom(roomId);
       }
       await this.storage.delete(key);
     }
@@ -61,16 +76,22 @@ export class RoomStorage {
     await this.storage.put(gameStateKey(roomId), gameState);
   }
 
-  async reopenRoom(roomId: string, hasConnections: () => boolean) {
+  async reopenRoom(
+    roomId: string,
+    hasConnections: boolean,
+    canJoin: (game: RoomGameState | null) => boolean
+  ): Promise<RoomGameState | null | undefined> {
     const expiryKey = ROOM_EXPIRY_PREFIX + roomId;
     const expiry = await this.storage.get<number>(expiryKey);
-    if (expiry !== undefined && expiry <= Date.now() && !hasConnections()) {
-      this.roomStates.delete(roomId);
-      await this.storage.delete(gameStateKey(roomId));
+    if (expiry !== undefined && expiry <= Date.now() && !hasConnections) {
+      await this.deleteRoom(roomId);
     }
+    const game = await this.getRoomGameState(roomId);
+    if (!canJoin(game)) return undefined;
     if (expiry !== undefined) {
       await this.storage.delete(expiryKey);
       await this.scheduleNextExpiry();
     }
+    return game;
   }
 }

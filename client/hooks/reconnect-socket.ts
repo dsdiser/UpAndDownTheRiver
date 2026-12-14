@@ -1,3 +1,5 @@
+import { ROOM_FULL_CLOSE_CODE } from '../../types/game-limits';
+
 export function reconnectSocket(
   connect: () => WebSocket,
   onOpen: (socket: WebSocket) => void,
@@ -33,7 +35,7 @@ export function reconnectSocket(
         if (stopped || socket !== current) return;
         socket = undefined;
         onClose(event);
-        if (event.code !== 4001 && event.code !== 4003) retry();
+        if (event.code !== 4001 && event.code !== 4003 && event.code !== ROOM_FULL_CLOSE_CODE) retry();
       };
     } catch {
       onClose();

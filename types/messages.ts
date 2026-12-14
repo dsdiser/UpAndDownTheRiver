@@ -14,6 +14,7 @@ export enum MessageType {
   EndStalledGame = 'game:end-stalled',
   Joined = 'room:joined',
   Presence = 'presence',
+  LobbyRoundCount = 'lobby:round-count',
 }
 
 export type CardFace = string;
@@ -48,6 +49,12 @@ export interface GameStartMessage extends BaseMessage {
 export interface PresenceMessage extends BaseMessage {
   type: MessageType.Presence;
   members: Array<RemoteMember>;
+  roundCount: number;
+}
+
+export interface LobbyRoundCountMessage extends BaseMessage {
+  type: MessageType.LobbyRoundCount;
+  roundCount: number;
 }
 
 export interface GameEndMessage extends BaseMessage {
@@ -82,6 +89,7 @@ export interface GameStateSyncMessage extends BaseMessage {
   type: MessageType.GameStateSync;
   phase: GameState;
   roundNumber: number;
+  roundCount?: number;
   handSize: number;
   roundDirection: 'up' | 'down';
   maxHandSize: number;
@@ -152,6 +160,7 @@ export type IncomingMessage =
   | TrickResolvedMessage
   | TurnUpdateMessage
   | GameEndMessage
+  | LobbyRoundCountMessage
   | PresenceMessage;
 
 export type OutgoingMessage = IncomingMessage | ({ type: string } & Record<string, unknown>);
@@ -170,6 +179,12 @@ export interface ClientBetPlacedMessage {
   bet: number;
 }
 
+export interface ClientGameStartMessage {
+  type: MessageType.GameStart;
+}
+
+export type ClientLobbyRoundCountMessage = Pick<LobbyRoundCountMessage, 'type' | 'roundCount'>;
+
 export interface ClientCardPlayRequestMessage {
   type: MessageType.CardPlayRequest;
   card: CardFace;
@@ -177,6 +192,8 @@ export interface ClientCardPlayRequestMessage {
 
 export type ClientOutgoingMessage =
   | ClientJoinMessage
+  | ClientGameStartMessage
+  | ClientLobbyRoundCountMessage
   | ClientBetPlacedMessage
   | ClientCardPlayRequestMessage
   | ({ type: string } & Record<string, unknown>);

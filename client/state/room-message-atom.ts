@@ -3,7 +3,7 @@ import { MessageType, type IncomingMessage } from '../../types/messages';
 import { GameState } from '../types/gameState';
 import { applyHandMessage, applyHandSizeMessage } from '../hooks/websocket-hand-state';
 import { gameStateAtom } from './gameStateAtom';
-import { roomMembersAtom, userAtom } from './userAtoms';
+import { lobbyRoundCountAtom, roomMembersAtom, userAtom } from './userAtoms';
 import { pushIncomingAtom } from './websocketAtoms';
 import {
   activePlayerIdAtom,
@@ -15,6 +15,7 @@ import {
   scoresAtom,
   roundTricksWonAtom,
   roundHistoryAtom,
+  gameRoundAtom,
   trumpCardAtom,
   playerBetsAtom,
   currentUserBetAtom,
@@ -36,6 +37,7 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
         set(scoresAtom, {});
         set(roundTricksWonAtom, {});
         set(roundHistoryAtom, []);
+        set(gameRoundAtom, null);
         set(trumpCardAtom, null);
         set(playerBetsAtom, {});
         set(currentUserBetAtom, 0);
@@ -44,6 +46,10 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
       break;
     case MessageType.Presence:
       set(roomMembersAtom, parsedMessage.members);
+      set(lobbyRoundCountAtom, parsedMessage.roundCount);
+      break;
+    case MessageType.LobbyRoundCount:
+      set(lobbyRoundCountAtom, parsedMessage.roundCount);
       break;
     case MessageType.GameStart:
       set(gameStateAtom, GameState.Betting);
@@ -51,6 +57,7 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
     case MessageType.GameStateSync:
       const syncMessage = parsedMessage;
       set(gameStateAtom, syncMessage.phase);
+      set(gameRoundAtom, { number: syncMessage.roundNumber, count: syncMessage.roundCount });
       set(activePlayerIdAtom, syncMessage.activePlayerId);
       set(playerHandSizesAtom, syncMessage.playerHandSizes);
       set(playedCardsAtom, syncMessage.playedCards);

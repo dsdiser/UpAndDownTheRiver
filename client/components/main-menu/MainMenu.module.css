@@ -40,9 +40,12 @@
   font-weight: 600;
 }
 
-.emptyState {
-  color: rgba(255, 255, 255, 0.65);
-  font-style: italic;
+.rounds {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 8px;
 }
 
 .startButton {

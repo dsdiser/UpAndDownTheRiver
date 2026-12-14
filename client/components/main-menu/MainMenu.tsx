@@ -1,9 +1,11 @@
 import React, { useState, useContext } from 'react';
 import styles from './MainMenu.module.css';
-import { roomMembersAtom } from '../../state/userAtoms';
+import { lobbyRoundCountAtom, roomMembersAtom } from '../../state/userAtoms';
 import { MessageType } from '../../../types/messages';
 import { useAtomValue } from 'jotai';
 import { WebsocketContext } from '../../context/WebsocketContext';
+import { MAX_PLAYERS, maxRoundsForPlayers } from '../../../types/game-limits';
+import NumberStepper from '../number-stepper/NumberStepper';
 
 interface MainMenuProps {
   isConnected: boolean;
@@ -13,11 +15,12 @@ const MainMenu: React.FC<MainMenuProps> = ({ isConnected }) => {
   const send = useContext(WebsocketContext);
   const roomMembers = useAtomValue(roomMembersAtom);
   const [requestSent, setRequestSent] = useState(false);
+  const roundCount = useAtomValue(lobbyRoundCountAtom);
+  const maxRounds = maxRoundsForPlayers(roomMembers.length);
 
   const handleStartGame = () => {
     if (!isConnected || requestSent) return;
     setRequestSent(true);
-    // Generate a random seed for reproducible shuffling
     send({ type: MessageType.GameStart });
   };
 
@@ -28,13 +31,23 @@ const MainMenu: React.FC<MainMenuProps> = ({ isConnected }) => {
       </div>
 
       <div className={styles.playerList}>
-        {roomMembers.length > 0 ? (
-          <div className={styles.statusMessage}>
-            {`${roomMembers.length} ${roomMembers.length === 1 ? 'player' : 'players'} joined`}
-          </div>
-        ) : (
-          <div className={styles.emptyState}>No players have joined yet.</div>
-        )}
+        <div className={styles.statusMessage}>
+          {roomMembers.length}/{MAX_PLAYERS} players joined
+          {roomMembers.length >= MAX_PLAYERS && ' (room full)'}
+        </div>
+      </div>
+
+      <div className={styles.rounds}>
+        <label htmlFor="lobby-round-count">Rounds</label>
+        <NumberStepper
+          id="lobby-round-count"
+          label="rounds"
+          value={roundCount}
+          min={1}
+          max={maxRounds}
+          onChange={(roundCount) => send({ type: MessageType.LobbyRoundCount, roundCount })}
+          disabled={!isConnected || requestSent}
+        />
       </div>
 
       <button

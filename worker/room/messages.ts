@@ -75,6 +75,7 @@ export function buildGameStateSyncMessage(
     timestamp: Date.now(),
     phase: gameState.phase,
     roundNumber: gameState.roundNumber,
+    roundCount: gameState.roundCount,
     handSize: gameState.handSize,
     roundDirection: gameState.roundDirection,
     maxHandSize: gameState.maxHandSize,

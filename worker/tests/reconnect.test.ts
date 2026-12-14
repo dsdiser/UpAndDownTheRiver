@@ -1,4 +1,5 @@
 import { guestIdFromSecret } from '../../types/guest-identity';
+import { MAX_PLAYERS, ROOM_FULL_CLOSE_CODE } from '../../types/game-limits';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoomDO } from '../room/room-do';
 import { buildInitialGameState } from '../game/state';
@@ -13,8 +14,12 @@ class Socket {
   readyState = 1;
   sent: any[] = [];
   attachment: unknown;
+  closeCode?: number;
   send(message: string) { this.sent.push(JSON.parse(message)); }
-  close() { this.readyState = 3; }
+  close(code?: number) {
+    this.closeCode = code;
+    this.readyState = 3;
+  }
   serializeAttachment(value: unknown) { this.attachment = value; }
   deserializeAttachment() { return this.attachment; }
 }
@@ -24,7 +29,9 @@ function makeState(sockets: Socket[] = [], values = new Map<string, any>()) {
   const storage = {
     get: async (key: string) => values.get(key),
     put: async (key: string, value: unknown) => { values.set(key, structuredClone(value)); },
-    delete: async (key: string) => values.delete(key),
+    delete: async (key: string | string[]) => Array.isArray(key)
+      ? key.filter((entry) => values.delete(entry)).length
+      : values.delete(key),
     list: async (options?: { prefix?: string }) =>
       new Map([...values].filter(([key]) => key.startsWith(options?.prefix ?? ''))),
     setAlarm: async (time: number) => { alarm = time; },
@@ -34,12 +41,46 @@ function makeState(sockets: Socket[] = [], values = new Map<string, any>()) {
   return { getWebSockets: () => sockets, storage, values };
 }
 
-const join = (room: RoomDO, socket: Socket, roomId: string, userId: string) =>
-  room.webSocketMessage(socket as any, JSON.stringify({ type: 'join', roomId, userId, id: 'join', credential: { kind: 'guest', secret: userId === user1 ? secret1 : secret2 } }));
+const join = (room: RoomDO, socket: Socket, roomId: string, userId: string, secret = userId === user1 ? secret1 : secret2) =>
+  room.webSocketMessage(socket as any, JSON.stringify({ type: 'join', roomId, userId, id: 'join', credential: { kind: 'guest', secret } }));
 
 describe('room reconnect grace period', () => {
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-01-01')); });
   afterEach(() => vi.useRealTimers());
+
+  it('rejects a ninth player and keeps offline seats available to returning players', async () => {
+    const state = makeState();
+    const room = new RoomDO(state as any, {});
+    const players = await Promise.all(Array.from({ length: MAX_PLAYERS + 1 }, async (_, index) => {
+      const secret = index.toString(16).repeat(64);
+      return { id: await guestIdFromSecret(secret), secret, socket: new Socket() };
+    }));
+    const seated = players.slice(0, MAX_PLAYERS);
+    const extra = players[MAX_PLAYERS];
+    await Promise.all(seated.map(({ id, secret, socket }) => join(room, socket, 'r1', id, secret)));
+    await join(room, extra.socket, 'r1', extra.id, extra.secret);
+    expect(extra.socket.closeCode).toBe(ROOM_FULL_CLOSE_CODE);
+    expect(room.connections.listMembers('r1')).toHaveLength(MAX_PLAYERS);
+
+    const returning = seated[0];
+    await room.webSocketMessage(returning.socket as any, JSON.stringify({
+      type: 'lobby:round-count', roomId: 'r1', userId: returning.id, id: 'rounds', roundCount: 19,
+    }));
+    await room.webSocketMessage(returning.socket as any, JSON.stringify({
+      type: 'game:start', roomId: 'r1', userId: returning.id, id: 'start',
+    }));
+    expect((await room.games.getRoomGameState('r1'))?.roundCount).toBe(11);
+    await Promise.all(seated.map(({ socket }) => room.removeSocketFromAllRooms(socket as any)));
+    const rejected = new Socket();
+    await join(room, rejected, 'r1', extra.id, extra.secret);
+    expect(rejected.closeCode).toBe(ROOM_FULL_CLOSE_CODE);
+    expect(state.storage.getAlarm()).not.toBeNull();
+
+    const replacement = new Socket();
+    await join(room, replacement, 'r1', returning.id, returning.secret);
+    expect(replacement.sent.find(({ type }) => type === 'game:state:sync').playerHand).toHaveLength(1);
+    expect(state.storage.getAlarm()).toBeNull();
+  });
 
   it('restores the same hand and round after the last player reconnects', async () => {
     const state = makeState();

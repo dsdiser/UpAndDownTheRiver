@@ -10,6 +10,7 @@ export const lastPlayedCardAtom = atom<PlayedCard | null>(null);
 export const scoresAtom = atom<Record<string, number>>({});
 export const roundTricksWonAtom = atom<Record<string, number>>({});
 export const roundHistoryAtom = atom<RoundScoreRecord[]>([]);
+export const gameRoundAtom = atom<{ number: number; count?: number } | null>(null);
 export const trumpCardAtom = atom<CardFace | null>(null);
 export const playerBetsAtom = atom<Record<string, number | null>>({});
 export const currentUserBetAtom = atom<number | null>(0);

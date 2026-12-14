@@ -17,7 +17,7 @@ import { gameStateAtom } from '../../state/gameStateAtom';
 import { WebsocketContext } from '../../context/WebsocketContext';
 import { MessageType } from '../../../types/messages';
 import { allPlayingCards } from '../../types/cards';
-import { Check, ChevronDown, ChevronUp, Play } from 'lucide-react';
+import NumberStepper from '../number-stepper/NumberStepper';
 
 interface PlayerSeatsProps {}
 
@@ -37,14 +37,6 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
   const isBettingPhase = gameState === GameState.Betting;
   const currentUserSubmittedBet =
     currentUserId !== undefined && playerBets[currentUserId] !== null && playerBets[currentUserId] !== undefined;
-
-  const onBetChange = useCallback(
-    (newBet: number) => {
-      const clampedBet = Math.max(0, Math.min(newBet, handSize));
-      setCurrentUserBet(clampedBet);
-    },
-    [setCurrentUserBet, handSize]
-  );
 
   const onBetSubmit = useCallback(() => {
     send({
@@ -116,50 +108,20 @@ const PlayerSeats: React.FC<PlayerSeatsProps> = () => {
           </div>
           {isBettingPhase && (playerHandSizes[currentUserId ?? ''] ?? 0) > 0 ? (
             <div className={styles.raftBetControls}>
-              <input
+              <NumberStepper
                 id="raft-bet-input"
-                type="number"
-                className={styles.raftBetInput}
+                label="predicted tricks"
                 disabled={currentUserSubmittedBet}
-                min="0"
+                min={0}
                 max={handSize}
-                value={currentUserBet ?? ''}
-                onChange={(e) => onBetChange(parseInt(e.target.value) || 0)}
-                aria-label="Number of tricks you predict winning"
+                value={currentUserBet}
+                onChange={setCurrentUserBet}
+                confirm={{
+                  label: currentUserSubmittedBet ? 'Bet submitted' : 'Submit bet',
+                  onClick: onBetSubmit,
+                  submitted: currentUserSubmittedBet,
+                }}
               />
-              <div className={styles.betStepper} aria-label="Adjust predicted tricks">
-                <button
-                  type="button"
-                  className={styles.betStepButton}
-                  onClick={() => onBetChange((currentUserBet ?? 0) + 1)}
-                  disabled={currentUserSubmittedBet || (currentUserBet ?? 0) >= handSize}
-                  aria-label="Increase predicted tricks"
-                >
-                  <ChevronUp aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className={styles.betStepButton}
-                  onClick={() => onBetChange((currentUserBet ?? 0) - 1)}
-                  disabled={currentUserSubmittedBet || (currentUserBet ?? 0) <= 0}
-                  aria-label="Decrease predicted tricks"
-                >
-                  <ChevronDown aria-hidden="true" />
-                </button>
-              </div>
-              <button
-                type="button"
-                className={`${styles.playBetButton} ${currentUserSubmittedBet ? styles.playBetSubmitted : ''}`}
-                onClick={onBetSubmit}
-                disabled={currentUserSubmittedBet || currentUserBet === null || currentUserBet === undefined}
-                aria-label={currentUserSubmittedBet ? 'Bet submitted' : 'Submit bet'}
-              >
-                {currentUserSubmittedBet ? (
-                  <Check className={styles.playBetIcon} aria-hidden="true" />
-                ) : (
-                  <Play className={styles.playBetIcon} aria-hidden="true" />
-                )}
-              </button>
             </div>
           ) : lastPlayedCard && (() => {
           const card = allPlayingCards.find(({ face }) => face === lastPlayedCard.card);

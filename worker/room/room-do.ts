@@ -1,5 +1,6 @@
 import type { DurableObjectClass, DurableObjectState, WebSocket } from '@cloudflare/workers-types';
 import { MessageType } from '../../types/messages';
+import { MAX_PLAYERS, ROOM_FULL_CLOSE_CODE, maxRoundsForPlayers } from '../../types/game-limits';
 import type { BetPlacedMessage, CardPlayRequestMessage, GameStartMessage } from '../../types/messages';
 import { GameState } from '../../client/types/gameState';
 import { buildInitialGameState, dealCardsForRound, isRoundComplete, type RoomGameState } from '../game/state';
@@ -52,7 +53,10 @@ export class RoomDO implements DurableObjectClass {
       return;
     }
     const seed = Math.floor(Math.random() * 1_000_000);
-    const gameState = buildInitialGameState(roomId, seed, this.connections.listMembers(roomId));
+    const members = this.connections.listMembers(roomId);
+    if (members.length > MAX_PLAYERS) return;
+    const roundCount = await this.games.getLobbyRoundCount(roomId, members.length);
+    const gameState = buildInitialGameState(roomId, seed, members, roundCount);
     await this.games.saveRoomGameState(roomId, gameState);
     this.syncRoomGameState(roomId, gameState);
     this.broadcast(
@@ -66,6 +70,23 @@ export class RoomDO implements DurableObjectClass {
         seed,
       })
     );
+  }
+
+  private async setLobbyRoundCount(roomId: string, requested: unknown) {
+    if (typeof requested !== 'number' || !Number.isSafeInteger(requested)) return;
+    const game = await this.games.getRoomGameState(roomId);
+    if (game && game.phase !== GameState.GameEnded) return;
+
+    const playerCount = this.connections.listMembers(roomId).length;
+    const roundCount = Math.max(1, Math.min(requested, maxRoundsForPlayers(playerCount)));
+    await this.games.setLobbyRoundCount(roomId, roundCount);
+    this.broadcast(roomId, JSON.stringify({
+      type: MessageType.LobbyRoundCount,
+      userId: 'server',
+      roomId,
+      id: `${roomId}:${Date.now()}`,
+      roundCount,
+    }));
   }
 
   private async handleBetPlaced(msg: BetPlacedMessage) {
@@ -202,23 +223,22 @@ export class RoomDO implements DurableObjectClass {
 
       if (isJoinMessage(msg)) {
         if (!this.connections.canJoin(msg.roomId, msg.userId, ws)) return;
-        await this.games.reopenRoom(msg.roomId, () => this.connections.has(msg.roomId));
+        const gameState = await this.games.reopenRoom(msg.roomId, this.connections.has(msg.roomId), (game) => {
+          const occupiedSeats = new Set(this.connections.listMembers(msg.roomId).map(({ id }) => id));
+          if (game && game.phase !== GameState.GameEnded) {
+            for (const id of game.turnOrder) occupiedSeats.add(id);
+          }
+          return occupiedSeats.has(msg.userId) || occupiedSeats.size < MAX_PLAYERS;
+        });
+        if (gameState === undefined) {
+          ws.close(ROOM_FULL_CLOSE_CODE, 'Room is full');
+          return;
+        }
         this.connections.addMemberToRoom(msg.roomId, { userId: msg.userId, avatar: msg.avatar, ws });
-        this.broadcast(
-          msg.roomId,
-          JSON.stringify({
-            type: MessageType.Presence,
-            userId: 'server',
-            roomId: msg.roomId,
-            id: `${msg.roomId}:${Date.now()}`,
-            timestamp: Date.now(),
-            members: this.connections.listMembers(msg.roomId),
-          })
-        );
+        await this.broadcastPresence(msg.roomId);
 
         // If the player is joining, we just sync them to the current game state.
         // This could happen if a user disconnects and reconnects.
-        const gameState = await this.games.getRoomGameState(msg.roomId);
         if (gameState) {
           ws.send(JSON.stringify(buildGameStateSyncMessage(msg.roomId, gameState, msg.userId)));
         }
@@ -237,6 +257,8 @@ export class RoomDO implements DurableObjectClass {
 
       if (msg.type == MessageType.GameStart && isGameStartMessage(msg)) {
         await this.handleGameStart(msg);
+      } else if (msg.type === MessageType.LobbyRoundCount) {
+        await this.setLobbyRoundCount(msg.roomId, msg.roundCount);
       } else if (msg.type == MessageType.BetPlaced && isBetPlacedMessage(msg)) {
         await this.handleBetPlaced(msg);
       } else if (msg.type == MessageType.CardPlayRequest && isCardPlayRequestMessage(msg)) {
@@ -285,13 +307,23 @@ export class RoomDO implements DurableObjectClass {
 
   private async disconnect(ws: WebSocket) {
     for (const roomId of this.connections.removeSocket(ws)) {
-      if (!this.connections.has(roomId)) await this.games.retainEmptyRoom(roomId);
-      this.broadcast(roomId, JSON.stringify({
-        type: MessageType.Presence,
-        roomId,
-        members: this.connections.listMembers(roomId),
-      }));
+      if (this.connections.has(roomId)) await this.broadcastPresence(roomId);
+      else await this.games.retainEmptyRoom(roomId);
     }
+  }
+
+  private async broadcastPresence(roomId: string) {
+    const members = this.connections.listMembers(roomId);
+    const roundCount = await this.games.getLobbyRoundCount(roomId, members.length);
+    this.broadcast(roomId, JSON.stringify({
+      type: MessageType.Presence,
+      userId: 'server',
+      roomId,
+      id: `${roomId}:${Date.now()}`,
+      timestamp: Date.now(),
+      members,
+      roundCount,
+    }));
   }
 
   broadcast(roomId: string, message: string) {

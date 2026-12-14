@@ -53,20 +53,27 @@ it('starts a game through the Worker and restores a private hand after reconnect
       }
       socket.on('message', onMessage);
     });
-    const send = (socket: WebSocket, type: string, userId: string) => {
+    const send = (socket: WebSocket, type: string, userId: string, fields = {}) => {
       socket.send(JSON.stringify({ type, userId, roomId: 'ROOM', id: type + userId,
-        credential: { kind: 'guest', secret: userId === user1 ? secret1 : secret2 } }));
+        credential: { kind: 'guest', secret: userId === user1 ? secret1 : secret2 }, ...fields }));
     };
 
     const first = await connect();
     const firstPresence = receive(first, 'presence');
     send(first, 'join', user1);
-    expect((await firstPresence).members).toEqual([{ id: user1 }]);
+    expect(await firstPresence).toMatchObject({ members: [{ id: user1 }], roundCount: 5 });
 
     const second = await connect();
     const secondPresence = receive(second, 'presence');
     send(second, 'join', user2);
     expect((await secondPresence).members).toEqual([{ id: user1 }, { id: user2 }]);
+
+    const firstRoundCount = receive(first, 'lobby:round-count');
+    const secondRoundCount = receive(second, 'lobby:round-count');
+    send(second, 'lobby:round-count', user2, { roundCount: 7 });
+    expect(await Promise.all([firstRoundCount, secondRoundCount])).toMatchObject([
+      { roundCount: 7 }, { roundCount: 7 },
+    ]);
 
     const firstSync = receive(first, 'game:state:sync');
     const secondSync = receive(second, 'game:state:sync');
@@ -87,7 +94,10 @@ it('starts a game through the Worker and restores a private hand after reconnect
       turnOrder: [user1, user2],
       roundNumber: 1,
     });
-    expect((await replacementPresence).members).toEqual([{ id: user2 }, { id: user1 }]);
+    expect(await replacementPresence).toMatchObject({
+      members: [{ id: user2 }, { id: user1 }],
+      roundCount: 7,
+    });
 
     const namespace = await runtime.getDurableObjectNamespace('ROOM_DO');
     const room = namespace.get(namespace.idFromName('default'));
@@ -135,8 +145,10 @@ it('starts a game through the Worker and restores a private hand after reconnect
 
     const fresh = await connect();
     const joined = receive(fresh, 'room:joined');
+    const freshPresence = receive(fresh, 'presence');
     send(fresh, 'join', user1);
     expect(await joined).toMatchObject({ hasGame: false });
+    expect(await freshPresence).toMatchObject({ roundCount: 5 });
   } finally {
     for (const socket of sockets) socket.terminate();
     await runtime.dispose();
