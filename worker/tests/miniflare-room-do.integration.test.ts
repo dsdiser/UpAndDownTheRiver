@@ -1,94 +1,101 @@
-import { describe, it, expect } from 'vitest';
+import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
-import { fileURLToPath } from 'url';
+import { fileURLToPath } from 'node:url';
+import { expect, it } from 'vitest';
 import WebSocket from 'ws';
 
-describe('miniflare: RoomDO websocket integration', () => {
-  it('accepts websocket connections, allows join/broadcast and survives hibernation', async () => {
-    // Prefer a built bundle if available (dist/main.js), otherwise use source
-    const builtPath = fileURLToPath(new URL('../dist/main.js', import.meta.url));
-    const miniflareOptions: any = {
-      scriptPath: builtPath,
-      modules: true,
-      durableObjects: {
-        // Bind the name ROOM_DO to the class RoomDO exported by the module
-        ROOM_DO: { className: 'RoomDO' },
-      },
-      host: '127.0.0.1',
-      port: 8787,
+it('starts a game through the Worker and restores a private hand after reconnecting', async () => {
+  const { outputFiles } = await build({
+    entryPoints: [fileURLToPath(new URL('../main.ts', import.meta.url))],
+    bundle: true,
+    write: false,
+    platform: 'browser',
+    format: 'esm',
+    external: ['crypto'],
+    target: 'es2022',
+  });
+  const runtime = new Miniflare({
+    modules: [{ type: 'ESModule', path: 'worker.js', contents: outputFiles[0].text }],
+    compatibilityDate: '2025-03-01',
+    durableObjects: { ROOM_DO: 'RoomDO' },
+  });
+  const sockets: WebSocket[] = [];
+
+  try {
+    const url = new URL('/ws/initiate', await runtime.ready);
+    url.protocol = 'ws:';
+    const connect = async () => {
+      const socket = new WebSocket(url);
+      sockets.push(socket);
+      await new Promise<void>((resolve, reject) => {
+        socket.once('open', resolve);
+        socket.once('error', reject);
+      });
+      return socket;
     };
-    const webSocketUrl = 'ws://localhost:8787/ws';
-
-    let mf = new Miniflare(miniflareOptions);
-    let url = await mf.ready;
-
-    try {
-      // Connect two websocket clients to the /ws endpoint
-      const ws1 = new WebSocket(webSocketUrl);
-      const ws2 = new WebSocket(webSocketUrl);
-
-      const waitOpen = (ws: WebSocket) =>
-        new Promise<void>((resolve, reject) => {
-          ws.once('open', () => resolve());
-          ws.once('error', (err) => reject(err));
-        });
-
-      await Promise.all([waitOpen(ws1), waitOpen(ws2)]);
-
-      const recv = (ws: WebSocket) =>
-        new Promise<string>((resolve) => {
-          ws.once('message', (data) => resolve(data.toString()));
-        });
-
-      // Have ws1 join room r1 as user u1
-      ws1.send(JSON.stringify({ type: 'join', roomId: 'r1', userId: 'u1' }));
-      // Wait for the join ack or presence message
-      const ack1 = await recv(ws1);
-      expect(ack1).toContain('joined');
-
-      // Have ws2 join r1 as u2
-      ws2.send(JSON.stringify({ type: 'join', roomId: 'r1', userId: 'u2' }));
-      const ack2 = await recv(ws2);
-      expect(ack2).toContain('joined');
-
-      // ws1 sends a chat message which should be broadcast to ws2
-      await recv(ws2); // drain any presence message
-      ws1.send(JSON.stringify({ type: 'msg', roomId: 'r1', text: 'hello-miniflare' }));
-      const msgOn2 = await recv(ws2);
-      expect(msgOn2).toContain('hello-miniflare');
-
-      // Simulate hibernation by disposing and recreating Miniflare, which
-      // should rehydrate DOs from persistent storage.
-      // wait 10 seconds to ensure DO hibernation
-      await new Promise((r) => setTimeout(r, 10000));
-      console.log('Miniflare disposed to simulate hibernation');
-      // wait until the new instance is ready (Miniflare exposes `ready` as a
-      // promise-like property)
-      if (mf.ready) await mf.ready;
-
-      // Reconnect sockets (Miniflare will rebind any previously accepted websockets)
-      const ws3 = new WebSocket(webSocketUrl);
-      const ws4 = new WebSocket(webSocketUrl);
-      await Promise.all([waitOpen(ws3), waitOpen(ws4)]);
-
-      // Join again from a rehydrated context and broadcast
-      ws3.send(JSON.stringify({ type: 'join', roomId: 'r1', userId: 'u3' }));
-      await recv(ws3);
-      ws3.send(JSON.stringify({ type: 'msg', roomId: 'r1', text: 'after-hib' }));
-      // message not making it to ws2
-      const m = await recv(ws2);
-      expect(m).toContain('after-hib');
-
-      ws1.close();
-      ws2.close();
-      ws3.close();
-      ws4.close();
-    } finally {
-      try {
-        if (mf) await mf.dispose();
-      } catch (e) {
-        // ignore
+    const receive = (socket: WebSocket, type: string) => new Promise<Record<string, unknown>>((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        socket.off('message', onMessage);
+        reject(new Error('Timed out waiting for ' + type));
+      }, 2000);
+      function onMessage(data: WebSocket.RawData) {
+        const message = JSON.parse(data.toString());
+        if (message.type !== type) return;
+        clearTimeout(timeout);
+        socket.off('message', onMessage);
+        resolve(message);
       }
-    }
-  }, 15000);
-});
+      socket.on('message', onMessage);
+    });
+    const send = (socket: WebSocket, type: string, userId: string) => {
+      socket.send(JSON.stringify({ type, userId, roomId: 'ROOM', id: type + userId }));
+    };
+
+    const first = await connect();
+    const firstPresence = receive(first, 'presence');
+    send(first, 'join', 'u1');
+    expect((await firstPresence).members).toEqual([{ id: 'u1' }]);
+
+    const second = await connect();
+    const secondPresence = receive(second, 'presence');
+    send(second, 'join', 'u2');
+    expect((await secondPresence).members).toEqual([{ id: 'u1' }, { id: 'u2' }]);
+
+    const firstSync = receive(first, 'game:state:sync');
+    const secondSync = receive(second, 'game:state:sync');
+    send(first, 'game:start', 'u1');
+    const [firstGame, secondGame] = await Promise.all([firstSync, secondSync]);
+    expect(firstGame.playerHandSizes).toEqual({ u1: 1, u2: 1 });
+    expect(firstGame.playerHand).toHaveLength(1);
+    expect(secondGame.playerHand).toHaveLength(1);
+    expect(firstGame.playerHand).not.toEqual(secondGame.playerHand);
+    expect(firstGame).not.toHaveProperty('playerHands');
+
+    const returning = await connect();
+    const restored = receive(returning, 'game:state:sync');
+    const replacementPresence = receive(second, 'presence');
+    send(returning, 'join', 'u1');
+    expect(await restored).toMatchObject({
+      playerHand: firstGame.playerHand,
+      turnOrder: ['u1', 'u2'],
+      roundNumber: 1,
+    });
+    expect((await replacementPresence).members).toEqual([{ id: 'u2' }, { id: 'u1' }]);
+
+    const departure = receive(second, 'presence');
+    returning.close(1000);
+    expect((await departure).members).toEqual([{ id: 'u2' }]);
+
+    const reconnected = await connect();
+    const reconnectedSync = receive(reconnected, 'game:state:sync');
+    send(reconnected, 'join', 'u1');
+    expect(await reconnectedSync).toMatchObject({
+      playerHand: firstGame.playerHand,
+      turnOrder: ['u1', 'u2'],
+      roundNumber: 1,
+    });
+  } finally {
+    for (const socket of sockets) socket.terminate();
+    await runtime.dispose();
+  }
+}, 15000);

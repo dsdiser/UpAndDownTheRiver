@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
-import { apiApp } from './web-server';
-import { WebSocketApp } from './websocket-server';
-import { RoomDO } from './room-do';
+import { apiApp } from './routes/auth';
+import { WebSocketApp } from './routes/websocket';
+import { RoomDO } from './room/room-do';
 import { logger } from 'hono/logger';
 
 const customLogger = (message: string, ...rest: string[]) => {
@@ -9,8 +9,6 @@ const customLogger = (message: string, ...rest: string[]) => {
 };
 
 const APP = new Hono()
-  // Mount the sub-apps at the root so the routes defined inside them
-  // (like `/api/token`, `/ping`, and `/ws`) resolve to the expected paths
   .use(logger(customLogger))
   .route('/api', apiApp)
   .route('/ws', WebSocketApp);

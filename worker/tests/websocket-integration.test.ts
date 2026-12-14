@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { WebSocketApp } from '../websocket-server';
+import { WebSocketApp } from '../routes/websocket';
 
 describe('websocket upgrade route', () => {
   it('requires an upgrade header', async () => {
@@ -8,7 +8,7 @@ describe('websocket upgrade route', () => {
   });
 
   it('forwards upgrade requests to the room durable object', async () => {
-    const fetch = vi.fn(async () => new Response('forwarded'));
+    const fetch = vi.fn(async (_request: Request) => new Response('forwarded'));
     const get = vi.fn(() => ({ fetch }));
     const idFromName = vi.fn(() => 'id');
     const env = { ROOM_DO: { idFromName, get } };

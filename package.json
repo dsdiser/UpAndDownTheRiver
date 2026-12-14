@@ -18,8 +18,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest",
-    "pretest": "esbuild worker/main.ts --bundle --format=esm --platform=neutral --outfile=worker/dist/main.js --target=es2022"
+    "test": "vitest"
   },
   "dependencies": {
     "@discord/embedded-app-sdk": "^2.4.1",

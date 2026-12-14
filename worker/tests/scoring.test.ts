@@ -1,15 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { GameState } from '../../client/types/gameState';
 import type { PlayedCard } from '../../types/messages';
-import { RoomDO } from '../room-do';
-import {
-  applyRoundScore,
-  buildInitialGameState,
-  dealCardsForRound,
-  isLegalCardPlay,
-  resolveTrickWinner,
-  type RoomGameState,
-} from '../helpers/room-do-helpers';
+import { RoomDO } from '../room/room-do';
+import { applyRoundScore } from '../game/scoring';
+import { buildInitialGameState, dealCardsForRound } from '../game/state';
+import { isLegalCardPlay, resolveTrickWinner } from '../game/tricks';
 
 const played = (userId: string, card: string): PlayedCard => ({ userId, card, timestamp: 1 });
 
@@ -93,6 +88,43 @@ describe('round scoring and starter rotation', () => {
     expect(game.roundStartingPlayerId).toBe('u3');
     expect(game.activePlayerId).toBe('u3');
   });
+
+  it('deals a full trip up and down the river without depleting the deck', () => {
+    const members = Array.from({ length: 8 }, (_, index) => ({ id: `u${index}` }));
+    let game = buildInitialGameState('r1', 42, members);
+    const expectedHandSizes = [1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1];
+
+    for (const [index, expectedSize] of expectedHandSizes.entries()) {
+      expect(game.handSize).toBe(expectedSize);
+      const hands = Object.values(game.playerHands);
+      expect(hands.map((hand) => hand.length)).toEqual(members.map(() => game.handSize));
+      const cards = [...hands.flat(), ...game.drawPile, ...(game.trumpCard ? [game.trumpCard] : [])];
+      expect(cards).toHaveLength(52);
+      expect(new Set(cards).size).toBe(52);
+
+      const next = dealCardsForRound(game, members);
+      if (index === expectedHandSizes.length - 1) {
+        expect(next).toBeNull();
+      } else {
+        expect(next).not.toBeNull();
+        expect(next!.shuffledDeck).not.toEqual(game.shuffledDeck);
+        game = next!;
+      }
+    }
+  });
+
+  it('adds late joiners to the next deal and carries forward existing scores', () => {
+    const members = [{ id: 'u1' }, { id: 'u2' }];
+    const game = buildInitialGameState('r1', 42, members);
+    game.scores.u1 = 11;
+    expect(game.playerHands).not.toHaveProperty('u3');
+
+    const next = dealCardsForRound(game, [...members, { id: 'u3' }])!;
+    expect(next.turnOrder).toEqual(['u1', 'u2', 'u3']);
+    expect(next.playerHands.u3).toHaveLength(2);
+    expect(next.playerBets).toEqual({ u1: null, u2: null, u3: null });
+    expect(next.scores).toEqual({ u1: 11, u2: 0, u3: 0 });
+  });
 });
 
 class MockWS {
@@ -127,33 +159,33 @@ describe('RoomDO scoring flow', () => {
     const room = new RoomDO(createMockState(), {});
     const u1 = new MockWS();
     const u2 = new MockWS();
-    room.addMemberToRoom('r1', { userId: 'u1', ws: u1 as any });
-    room.addMemberToRoom('r1', { userId: 'u2', ws: u2 as any });
+    room.connections.addMemberToRoom('r1', { userId: 'u1', ws: u1 as any });
+    room.connections.addMemberToRoom('r1', { userId: 'u2', ws: u2 as any });
     const game = buildInitialGameState('r1', 10, [{ id: 'u1' }, { id: 'u2' }]);
-    room.roomStates.set('r1', game);
+    await room.games.saveRoomGameState('r1', game);
     await room.webSocketMessage(u1 as any, JSON.stringify({
       type: 'bet:placed', roomId: 'r1', userId: 'u2', bet: 0, id: 'spoof',
     }));
     expect(game.playerBets.u2).toBeNull();
   });
 
-  it('replaces a reconnected socket without removing its seat when the old socket closes', () => {
+  it('replaces a reconnected socket without removing its seat when the old socket closes', async () => {
     const room = new RoomDO(createMockState(), {});
     const oldSocket = new MockWS();
     const newSocket = new MockWS();
-    room.addMemberToRoom('r1', { userId: 'u1', ws: oldSocket as any });
-    room.addMemberToRoom('r1', { userId: 'u1', ws: newSocket as any });
-    room.removeSocketFromAllRooms(oldSocket);
-    expect(room.listMembers('r1')).toEqual([{ id: 'u1', avatar: undefined }]);
+    room.connections.addMemberToRoom('r1', { userId: 'u1', ws: oldSocket as any });
+    room.connections.addMemberToRoom('r1', { userId: 'u1', ws: newSocket as any });
+    await room.removeSocketFromAllRooms(oldSocket);
+    expect(room.connections.listMembers('r1')).toEqual([{ id: 'u1', avatar: undefined }]);
   });
   it('accepts one integer bet per player and rejects duplicate or fractional bets', async () => {
     const room = new RoomDO(createMockState(), {});
     const u1 = new MockWS();
     const u2 = new MockWS();
-    room.addMemberToRoom('r1', { userId: 'u1', ws: u1 as any });
-    room.addMemberToRoom('r1', { userId: 'u2', ws: u2 as any });
+    room.connections.addMemberToRoom('r1', { userId: 'u1', ws: u1 as any });
+    room.connections.addMemberToRoom('r1', { userId: 'u2', ws: u2 as any });
     const game = buildInitialGameState('r1', 10, [{ id: 'u1' }, { id: 'u2' }]);
-    room.roomStates.set('r1', game);
+    await room.games.saveRoomGameState('r1', game);
 
     const bet = (ws: MockWS, userId: string, value: number) => room.webSocketMessage(ws as any, JSON.stringify({
       type: 'bet:placed', roomId: 'r1', userId, bet: value, id: `${userId}-${value}`,
@@ -173,8 +205,8 @@ describe('RoomDO scoring flow', () => {
     const room = new RoomDO(doState, {});
     const u1 = new MockWS();
     const u2 = new MockWS();
-    room.addMemberToRoom('r1', { userId: 'u1', ws: u1 as any });
-    room.addMemberToRoom('r1', { userId: 'u2', ws: u2 as any });
+    room.connections.addMemberToRoom('r1', { userId: 'u1', ws: u1 as any });
+    room.connections.addMemberToRoom('r1', { userId: 'u2', ws: u2 as any });
 
     const game = buildInitialGameState('r1', 11, [{ id: 'u1' }, { id: 'u2' }]);
     Object.assign(game, {
@@ -187,7 +219,7 @@ describe('RoomDO scoring flow', () => {
       playerBets: { u1: 1, u2: 0 },
       activePlayerId: 'u1',
     });
-    room.roomStates.set('r1', game as RoomGameState);
+    await room.games.saveRoomGameState('r1', game);
 
     const play = (ws: MockWS, userId: string, card: string) => room.webSocketMessage(ws as any, JSON.stringify({
       type: 'card:play:request', roomId: 'r1', userId, card, id: `${userId}-${card}`,
@@ -195,7 +227,7 @@ describe('RoomDO scoring flow', () => {
     await play(u1, 'u1', 'hearts_A');
     await play(u2, 'u2', 'hearts_02');
 
-    const finalState = room.roomStates.get('r1')!;
+    const finalState = (await room.games.getRoomGameState('r1'))!;
     expect(finalState.phase).toBe(GameState.GameEnded);
     expect(finalState.scores).toEqual({ u1: 11, u2: 10 });
     expect(finalState.roundHistory).toHaveLength(1);
@@ -211,8 +243,8 @@ describe('RoomDO scoring flow', () => {
     const room = new RoomDO(createMockState(), {});
     const u1 = new MockWS();
     const u2 = new MockWS();
-    room.addMemberToRoom('r1', { userId: 'u1', ws: u1 as any });
-    room.addMemberToRoom('r1', { userId: 'u2', ws: u2 as any });
+    room.connections.addMemberToRoom('r1', { userId: 'u1', ws: u1 as any });
+    room.connections.addMemberToRoom('r1', { userId: 'u2', ws: u2 as any });
     const game = buildInitialGameState('r1', 12, [{ id: 'u1' }, { id: 'u2' }]);
     Object.assign(game, {
       phase: GameState.PlayingTricks,
@@ -222,7 +254,7 @@ describe('RoomDO scoring flow', () => {
       playerBets: { u1: 1, u2: 1 },
       activePlayerId: 'u1',
     });
-    room.roomStates.set('r1', game);
+    await room.games.saveRoomGameState('r1', game);
 
     const play = (ws: MockWS, userId: string, card: string) => room.webSocketMessage(ws as any, JSON.stringify({
       type: 'card:play:request', roomId: 'r1', userId, card, id: `${userId}-${card}`,

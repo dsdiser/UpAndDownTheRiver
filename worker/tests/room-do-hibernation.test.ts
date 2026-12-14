@@ -1,5 +1,5 @@
 import { test, expect, vi } from 'vitest';
-import { RoomDO } from '../room-do';
+import { RoomDO } from '../room/room-do';
 
 test('restores socket membership from its hibernation attachment', async () => {
   const socket = {
@@ -14,6 +14,6 @@ test('restores socket membership from its hibernation attachment', async () => {
   };
   const room = new RoomDO(state as any, {});
   room.broadcast('r1', 'hello');
-  expect(room.listMembers('r1')).toEqual([{ id: 'u1', avatar: undefined }]);
+  expect(room.connections.listMembers('r1')).toEqual([{ id: 'u1', avatar: undefined }]);
   expect(socket.send).toHaveBeenCalledWith('hello');
 });

@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { apiApp } from '../web-server';
+import { apiApp } from '../routes/auth';
 
 describe('web-server', () => {
   test('GET /ping is ok', async () => {
