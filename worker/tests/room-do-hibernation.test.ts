@@ -6,7 +6,7 @@ test('restores socket membership from its hibernation attachment', async () => {
     readyState: 1,
     send: vi.fn(),
     serializeAttachment: vi.fn(),
-    deserializeAttachment: () => ({ roomId: 'r1', userId: 'u1' }),
+    deserializeAttachment: () => ({ roomId: 'r1', userId: 'u1', verified: true }),
   };
   const state = {
     getWebSockets: () => [socket],

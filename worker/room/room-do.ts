@@ -19,18 +19,27 @@ import {
   isString,
 } from './messages';
 import { RoomStorage } from './storage';
+import { verifyPlayerIdentity } from './identity';
 
 export class RoomDO implements DurableObjectClass {
   readonly connections: RoomConnections;
   readonly games: RoomStorage;
+  private events = Promise.resolve();
 
   constructor(private readonly state: DurableObjectState, _env: Record<string, unknown>) {
     this.connections = new RoomConnections(state);
     this.games = new RoomStorage(state.storage);
   }
 
-  async alarm() {
-    await this.games.expireRooms((roomId) => this.connections.has(roomId));
+  // Keep membership changes and alarm cleanup ordered across storage awaits.
+  private enqueue(action: () => Promise<void>) {
+    const pending = this.events.then(action);
+    this.events = pending.catch((error) => console.warn('Room event failed', error));
+    return pending;
+  }
+
+  alarm() {
+    return this.enqueue(() => this.games.expireRooms((roomId) => this.connections.has(roomId)));
   }
 
   private async handleGameStart(msg: GameStartMessage) {
@@ -38,7 +47,7 @@ export class RoomDO implements DurableObjectClass {
     if (!this.connections.hasMember(roomId, userId)) return;
 
     const existingState = await this.games.getRoomGameState(roomId);
-    if (existingState) {
+    if (existingState && existingState.phase !== GameState.GameEnded) {
       this.syncRoomGameState(roomId, existingState);
       return;
     }
@@ -133,39 +142,19 @@ export class RoomDO implements DurableObjectClass {
       ? buildTrickResolvedMessage(roomId, trick, trickWinnerId, gameState.roundTricksWon)
       : null;
 
-    const broadcastPlayedAndResolution = () => {
-      this.broadcast(roomId, JSON.stringify(playedMessage));
-      if (trickResolvedMessage) this.broadcast(roomId, JSON.stringify(trickResolvedMessage));
-    };
-
-    // Check if round is complete (all hands are empty)
-    if (isRoundComplete(gameState)) {
+    const roundComplete = isRoundComplete(gameState);
+    let nextState = gameState;
+    if (roundComplete) {
       applyRoundScore(gameState);
-      const currentMembers = this.connections.listMembers(roomId);
-      const nextRoundState = dealCardsForRound(gameState, currentMembers);
-
-      if (nextRoundState === null) {
-        // Game has ended (going down the river and hand size was 1)
-        gameState.phase = GameState.GameEnded;
-        await this.games.saveRoomGameState(roomId, gameState);
-        broadcastPlayedAndResolution();
-        this.syncRoomGameState(roomId, gameState);
-        return;
-      }
-
-      // Deal new round
-      await this.games.saveRoomGameState(roomId, nextRoundState);
-
-      broadcastPlayedAndResolution();
-
-      // Then broadcast the new game state (with new cards dealt and moving to Betting phase)
-      this.syncRoomGameState(roomId, nextRoundState);
-      return;
+      const nextRound = dealCardsForRound(gameState, this.connections.listMembers(roomId));
+      if (nextRound) nextState = nextRound;
+      else gameState.phase = GameState.GameEnded;
     }
 
-    await this.games.saveRoomGameState(roomId, gameState);
-
-    broadcastPlayedAndResolution();
+    await this.games.saveRoomGameState(roomId, nextState);
+    this.broadcast(roomId, JSON.stringify(playedMessage));
+    if (trickResolvedMessage) this.broadcast(roomId, JSON.stringify(trickResolvedMessage));
+    if (roundComplete) this.syncRoomGameState(roomId, nextState);
   }
 
   // fetch is used as the handoff for websocket upgrades from the Worker
@@ -180,10 +169,6 @@ export class RoomDO implements DurableObjectClass {
 
     // Accept the server side so Cloudflare can hibernate the DO when idle
     this.state.acceptWebSocket(server);
-    if (client && typeof client.addEventListener === 'function') {
-      client.addEventListener('close', () => this.removeSocketFromAllRooms(client));
-      client.addEventListener('error', () => this.removeSocketFromAllRooms(client));
-    }
 
     try {
       // In Cloudflare Workers this is valid: status 101 with webSocket
@@ -198,13 +183,26 @@ export class RoomDO implements DurableObjectClass {
 
   // Durable Object Hibernation API handlers
   async webSocketMessage(ws: WebSocket, data: string) {
+    let message: unknown;
     try {
-      const msg: unknown = JSON.parse(data.toString());
-      if (!isRecord(msg) || !isString(msg.roomId)) return;
+      message = JSON.parse(data.toString());
+    } catch {
+      return;
+    }
+    if (isJoinMessage(message) && !await verifyPlayerIdentity(message)) {
+      if (ws.readyState === 1 && !ws.deserializeAttachment()) ws.close(4003, 'Identity could not be verified');
+      return;
+    }
+    return this.enqueue(() => this.handleMessage(ws, message));
+  }
+
+  private async handleMessage(ws: WebSocket, msg: unknown) {
+    try {
+      if (ws.readyState !== 1 || !isRecord(msg) || !isString(msg.roomId)) return;
 
       if (isJoinMessage(msg)) {
-        await this.games.reopenRoom(msg.roomId, () => this.connections.has(msg.roomId));
         if (!this.connections.canJoin(msg.roomId, msg.userId, ws)) return;
+        await this.games.reopenRoom(msg.roomId, () => this.connections.has(msg.roomId));
         this.connections.addMemberToRoom(msg.roomId, { userId: msg.userId, avatar: msg.avatar, ws });
         this.broadcast(
           msg.roomId,
@@ -224,6 +222,13 @@ export class RoomDO implements DurableObjectClass {
         if (gameState) {
           ws.send(JSON.stringify(buildGameStateSyncMessage(msg.roomId, gameState, msg.userId)));
         }
+        ws.send(JSON.stringify({
+          type: MessageType.Joined,
+          roomId: msg.roomId,
+          userId: 'server',
+          id: msg.id,
+          hasGame: Boolean(gameState),
+        }));
         return;
       }
       // for other message types, the user must already be a member of the room
@@ -236,26 +241,49 @@ export class RoomDO implements DurableObjectClass {
         await this.handleBetPlaced(msg);
       } else if (msg.type == MessageType.CardPlayRequest && isCardPlayRequestMessage(msg)) {
         await this.handleCardPlayRequest(msg);
-      } else {
-        // For any other message types, we just broadcast them to the room.
-        this.broadcast(msg.roomId, JSON.stringify(msg));
+      } else if (msg.type === MessageType.EndStalledGame) {
+        await this.endStalledGame(msg.roomId, msg.userId);
       }
     } catch (err) {
       console.warn('RoomDO: Failed to handle message', err);
     }
   }
 
-  async webSocketClose(ws: WebSocket, code: number, reason: string, _wasClean: boolean) {
-    ws.close(code, reason);
-    await this.removeSocketFromAllRooms(ws);
+  private async endStalledGame(roomId: string, userId: string) {
+    const game = await this.games.getRoomGameState(roomId);
+    if (!game?.turnOrder.includes(userId)) return;
+    const blockedBy = game.phase === GameState.Betting
+      ? game.turnOrder.filter((id) => game.playerBets[id] == null)
+      : game.phase === GameState.PlayingTricks && game.activePlayerId ? [game.activePlayerId] : [];
+    if (!blockedBy.some((id) => !this.connections.hasMember(roomId, id))) return;
+
+    game.phase = GameState.GameEnded;
+    game.activePlayerId = null;
+    await this.games.saveRoomGameState(roomId, game);
+    this.syncRoomGameState(roomId, game);
   }
 
-  async webSocketError(ws: WebSocket, _error: unknown) {
-    ws.close(1011, 'Websocket error');
-    await this.removeSocketFromAllRooms(ws);
+  webSocketClose(ws: WebSocket, code: number, reason: string, _wasClean: boolean) {
+    return this.closeSocket(ws, code === 1005 || code === 1006 ? 1000 : code, reason);
   }
 
-  async removeSocketFromAllRooms(ws: WebSocket) {
+  webSocketError(ws: WebSocket, _error: unknown) {
+    return this.closeSocket(ws, 1011, 'Websocket error');
+  }
+
+  private async closeSocket(ws: WebSocket, code: number, reason: string) {
+    try {
+      ws.close(code, reason);
+    } finally {
+      await this.removeSocketFromAllRooms(ws);
+    }
+  }
+
+  removeSocketFromAllRooms(ws: WebSocket) {
+    return this.enqueue(() => this.disconnect(ws));
+  }
+
+  private async disconnect(ws: WebSocket) {
     for (const roomId of this.connections.removeSocket(ws)) {
       if (!this.connections.has(roomId)) await this.games.retainEmptyRoom(roomId);
       this.broadcast(roomId, JSON.stringify({
@@ -267,16 +295,19 @@ export class RoomDO implements DurableObjectClass {
   }
 
   broadcast(roomId: string, message: string) {
-    this.connections.sendToMembers(roomId, () => message, (ws) => {
-      void this.removeSocketFromAllRooms(ws);
-    });
+    this.sendToMembers(roomId, () => message);
   }
 
   private syncRoomGameState(roomId: string, gameState: RoomGameState) {
-    this.connections.sendToMembers(
-      roomId,
-      (userId) => JSON.stringify(buildGameStateSyncMessage(roomId, gameState, userId)),
-      (ws) => { void this.removeSocketFromAllRooms(ws); }
+    this.sendToMembers(roomId, (userId) =>
+      JSON.stringify(buildGameStateSyncMessage(roomId, gameState, userId))
     );
+  }
+
+  private sendToMembers(roomId: string, messageFor: (userId: string) => string) {
+    this.connections.sendToMembers(roomId, messageFor, (ws) => {
+      const cleanup = this.removeSocketFromAllRooms(ws);
+      this.state.waitUntil?.(cleanup);
+    });
   }
 }

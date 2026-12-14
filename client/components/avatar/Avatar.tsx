@@ -34,7 +34,8 @@ export const Avatar: React.FC<AvatarProps> = ({
     if (avatar) {
       avatarSrc = `https://cdn.discordapp.com/avatars/${userId}/${avatar}.png?size=256`;
     } else {
-      const defaultAvatarIndex = BigInt(userId) % 6n;
+      const avatarSeed = userId.startsWith('guest:') ? `0x${userId.slice(6)}` : userId;
+      const defaultAvatarIndex = BigInt(avatarSeed) % 6n;
       avatarSrc = `https://cdn.discordapp.com/embed/avatars/${defaultAvatarIndex}.png?size=256`;
     }
     setAvatarUrl(avatarSrc);

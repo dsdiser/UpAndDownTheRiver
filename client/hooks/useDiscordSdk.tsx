@@ -1,10 +1,10 @@
 import React, { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { DiscordSDK } from '@discord/embedded-app-sdk';
 import LoadingScreen from '../components/loading-screen/LoadingScreen';
-import { OAuthScopes } from '@discord/embedded-app-sdk/output/schema/types';
 import type { Auth, User } from '../types/user';
 import { useSetAtom } from 'jotai';
-import { userAtom } from '../state/userAtoms';
+import { joinCredentialAtom, userAtom } from '../state/userAtoms';
+import { createGuestSession } from './guest-session';
 import { hc } from 'hono/client';
 import { appType } from '../../worker/main';
 import { getProxiedUrl } from '../utils/url-proxy';
@@ -18,88 +18,17 @@ export enum Status {
 }
 
 const generateInstanceId = () => Math.random().toString(36).substring(2, 6).toUpperCase();
-const generateUserId = () => (Math.floor(Math.random() * 9000) + 1000).toString();
-const MOCK_USER_ID_KEY = 'up-and-down-the-river:mock-user-id';
-const MOCK_USER_CLAIM_PREFIX = 'up-and-down-the-river:mock-user-claim:';
-const MOCK_USER_CLAIM_TTL_MS = 60_000;
-const MOCK_USER_CLAIM_REFRESH_MS = 20_000;
+let guestSession: ReturnType<typeof createGuestSession> | undefined;
 
-const getMockUserId = () => {
-  const ownerId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  let userId = generateUserId();
-  let claimKey: string | undefined;
-
+function getGuestSession() {
+  let storage: Storage | undefined;
   try {
-    const storedId = window.sessionStorage.getItem(MOCK_USER_ID_KEY);
-    const preferredId = storedId && /^\d{4}$/.test(storedId) ? storedId : undefined;
-
-    // sessionStorage is cloned when a browser tab is duplicated. Claim the ID
-    // across tabs so the duplicate gets a fresh mock identity instead.
-    for (let attempt = 0; attempt < 9_000; attempt += 1) {
-      const candidate = attempt === 0 && preferredId ? preferredId : generateUserId();
-      const candidateKey = `${MOCK_USER_CLAIM_PREFIX}${candidate}`;
-      const existingClaim = window.localStorage.getItem(candidateKey);
-      if (existingClaim) {
-        try {
-          const claim = JSON.parse(existingClaim) as { expiresAt?: number };
-          if (typeof claim.expiresAt === 'number' && claim.expiresAt > Date.now()) continue;
-        } catch {
-          // Replace malformed or stale claims.
-        }
-      }
-
-      window.localStorage.setItem(
-        candidateKey,
-        JSON.stringify({ ownerId, expiresAt: Date.now() + MOCK_USER_CLAIM_TTL_MS })
-      );
-      const savedClaim = window.localStorage.getItem(candidateKey);
-      if (savedClaim && JSON.parse(savedClaim).ownerId === ownerId) {
-        userId = candidate;
-        claimKey = candidateKey;
-        break;
-      }
-    }
-
-    window.sessionStorage.setItem(MOCK_USER_ID_KEY, userId);
+    storage = window.sessionStorage;
   } catch {
-    // Storage can be unavailable in restricted or embedded browser contexts.
+    // Keep the session in memory if storage is restricted.
   }
-
-  if (claimKey) {
-    let refreshTimer: number | undefined;
-    const releaseClaim = () => {
-      if (refreshTimer !== undefined) window.clearInterval(refreshTimer);
-      try {
-        const claim = window.localStorage.getItem(claimKey!);
-        if (claim && JSON.parse(claim).ownerId === ownerId) {
-          window.localStorage.removeItem(claimKey!);
-        }
-      } catch {
-        // Ignore storage errors during tab shutdown.
-      }
-    };
-    const refreshClaim = () => {
-      try {
-        const claim = window.localStorage.getItem(claimKey!);
-        if (claim && JSON.parse(claim).ownerId === ownerId) {
-          window.localStorage.setItem(
-            claimKey!,
-            JSON.stringify({ ownerId, expiresAt: Date.now() + MOCK_USER_CLAIM_TTL_MS })
-          );
-        }
-      } catch {
-        // Ignore storage errors; the claim will expire naturally.
-      }
-    };
-
-    window.addEventListener('pagehide', releaseClaim);
-    refreshTimer = window.setInterval(refreshClaim, MOCK_USER_CLAIM_REFRESH_MS);
-    const hot = (import.meta as ImportMeta & { hot?: { dispose: (callback: () => void) => void } }).hot;
-    if (hot) hot.dispose(releaseClaim);
-  }
-
-  return userId;
-};
+  return guestSession ??= createGuestSession(storage, navigator.locks);
+}
 
 export const setInstanceIdInUrl = (instanceId: string) => {
   const url = new URL(window.location.href);
@@ -137,20 +66,15 @@ interface DiscordContextValue {
   instanceId: string;
 }
 
-const MOCK_USER: User = {
-  id: getMockUserId(),
-  username: 'Unauthed User',
-  discriminator: '0001',
-  public_flags: 0,
-};
 
 const DiscordContext = createContext<DiscordContextValue | undefined>(undefined);
-const scope = ['identify', 'guilds', 'guilds.members.read', 'rpc.voice.read'];
+type OAuthScopes = Parameters<DiscordSDK['commands']['authorize']>[0]['scope'];
+const scope: OAuthScopes = ['identify', 'guilds', 'guilds.members.read', 'rpc.voice.read'];
 
 interface ProviderProps {
   children: ReactNode;
   authenticateWithDiscord: boolean; // Whether to perform auth to discord on mount. If not create mock user
-  scope?: OAuthScopes[];
+  scope?: OAuthScopes;
   loadingScreen?: ReactNode;
 }
 
@@ -165,19 +89,28 @@ export const DiscordContextProvider: React.FC<ProviderProps> = ({
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [authenticated, setAuthenticated] = useState(false);
   const setUser = useSetAtom(userAtom);
+  const setJoinCredential = useSetAtom(joinCredentialAtom);
   const [auth, setAuth] = useState<any | null>(null);
   const [error, setError] = useState<Error | null>(null);
   // Ensure global user is set to a mock when we're not authenticating with Discord
   useEffect(() => {
-    if (!authenticateWithDiscord) {
-      setUser(MOCK_USER);
+    if (authenticateWithDiscord) return;
+    let mounted = true;
+    void getGuestSession().then(({ id, secret }) => {
+      if (!mounted) return;
+      const guest: User = { id, username: 'Guest', discriminator: '0001', public_flags: 0 };
+      setJoinCredential({ kind: 'guest', secret });
+      setUser(guest);
       setAuthenticated(true);
       setStatus(Status.Authenticated);
-      setAuth({ user: MOCK_USER });
-    }
-    // only run when `authenticateWithDiscord` changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authenticateWithDiscord]);
+      setAuth({ user: guest });
+    }).catch((error) => {
+      if (!mounted) return;
+      setError(error);
+      setStatus(Status.Error);
+    });
+    return () => { mounted = false; };
+  }, [authenticateWithDiscord, setJoinCredential, setUser]);
 
   if (!sdkRef.current && clientId && status != Status.Error && authenticateWithDiscord) {
     try {
@@ -233,6 +166,7 @@ export const DiscordContextProvider: React.FC<ProviderProps> = ({
           );
         }
         const token = body.access_token;
+        if (!token) throw new Error('Discord did not return an access token');
         if (!mounted) return;
         setAccessToken(token);
 
@@ -244,6 +178,7 @@ export const DiscordContextProvider: React.FC<ProviderProps> = ({
 
         setAuthenticated(true);
         setStatus(Status.Authenticated);
+        setJoinCredential({ kind: 'discord', token });
         setUser(auth.user);
         setAuth(auth);
       } catch (err: any) {
@@ -258,7 +193,7 @@ export const DiscordContextProvider: React.FC<ProviderProps> = ({
     return () => {
       mounted = false;
     };
-  }, [authenticateWithDiscord, scope]);
+  }, [authenticateWithDiscord, setJoinCredential, setUser]);
 
   const value: DiscordContextValue = {
     discordSdk: sdkRef.current,

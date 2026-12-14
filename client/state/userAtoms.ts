@@ -1,7 +1,9 @@
 import { atom } from 'jotai';
 import type { User } from '../types/user';
+import type { JoinCredential } from '../../types/messages';
 
 export const userAtom = atom<User | undefined>(undefined);
+export const joinCredentialAtom = atom<JoinCredential | undefined>(undefined);
 
 // RemoteMember represents another user in the same room
 export type RemoteMember = {

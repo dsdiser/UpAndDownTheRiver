@@ -13,7 +13,10 @@ export class RoomConnections {
     try {
       for (const ws of state.getWebSockets() ?? []) {
         const meta = ws.deserializeAttachment();
-        if (!meta?.roomId || !meta.userId) continue;
+        if (!meta?.roomId || !meta.userId || meta.verified !== true) {
+          if (meta && ws.readyState === 1) ws.close(1012, 'Reconnect required');
+          continue;
+        }
         this.addMemberToRoom(meta.roomId, { userId: meta.userId, avatar: meta.avatar, ws });
       }
     } catch (error) {
@@ -48,7 +51,7 @@ export class RoomConnections {
       if (m.ws === member.ws || m.userId === member.userId) {
         set.delete(m);
         if (m.ws !== member.ws) {
-          try { m.ws.close(1000, 'Reconnected'); } catch { /* Already closed. */ }
+          try { m.ws.close(4001, 'Reconnected'); } catch { /* Already closed. */ }
         }
       }
     }
@@ -57,6 +60,7 @@ export class RoomConnections {
       roomId,
       userId: member.userId,
       avatar: member.avatar,
+      verified: true,
     });
   }
 

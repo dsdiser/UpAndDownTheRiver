@@ -1,23 +1,17 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
-import { useAtomValue, useSetAtom } from 'jotai';
+import { useAtomValue, useStore } from 'jotai';
 import { pushIncomingAtom } from '../state/websocketAtoms';
 import {
   IncomingMessage,
   OutgoingMessage,
   ClientOutgoingMessage,
   MessageType,
-  PresenceMessage,
-  GameStateSyncMessage,
-  CardPlayedMessage,
-  TurnUpdateMessage,
-  BetPlacedMessage,
 } from '../../types/messages';
 import { gameStateAtom } from '../state/gameStateAtom';
 import { GameState } from '../types/gameState';
 import { hc } from 'hono/client';
 import { type appType } from '../../worker/main';
-import { userAtom } from '../state/userAtoms';
-import { type RemoteMember, roomMembersAtom } from '../state/userAtoms';
+import { joinCredentialAtom, roomMembersAtom, userAtom } from '../state/userAtoms';
 import {
   activePlayerIdAtom,
   playerHandAtom,
@@ -34,75 +28,74 @@ import {
   handSizeAtom,
 } from '../state/gameAtoms';
 import { getProxiedUrl } from '../utils/url-proxy';
-import { applyHandMessage } from './websocket-hand-state';
+import { applyHandMessage, applyHandSizeMessage } from './websocket-hand-state';
+import { reconnectSocket } from './reconnect-socket';
 
 function createMessageId() {
   return Math.random().toString(36).substring(2) + Date.now().toString(36);
 }
 
 const websocketUrl = getProxiedUrl(window.location.origin);
-const initialReconnectInterval = 1000;
-const maxReconnectInterval = 30000; // Maximum delay in milliseconds
 
 export function useWebsocket(roomId: string) {
   const wsRef = useRef<WebSocket | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<number>(WebSocket.CLOSED);
+  const [connectionError, setConnectionError] = useState<string>();
   const user = useAtomValue(userAtom);
-  const setPushIncoming = useSetAtom(pushIncomingAtom);
-  const setRoomMembers = useSetAtom(roomMembersAtom);
-  const setGameState = useSetAtom(gameStateAtom);
-  const setActivePlayerId = useSetAtom(activePlayerIdAtom);
-  const setPlayerHand = useSetAtom(playerHandAtom);
-  const setPlayerHandSizes = useSetAtom(playerHandSizesAtom);
-  const setPlayedCards = useSetAtom(playedCardsAtom);
-  const setCurrentTrick = useSetAtom(currentTrickAtom);
-  const setLastPlayedCard = useSetAtom(lastPlayedCardAtom);
-  const setScores = useSetAtom(scoresAtom);
-  const setRoundTricksWon = useSetAtom(roundTricksWonAtom);
-  const setRoundHistory = useSetAtom(roundHistoryAtom);
-  const setTrumpCard = useSetAtom(trumpCardAtom);
-  const setPlayerBets = useSetAtom(playerBetsAtom);
-  const setCurrentUserBet = useSetAtom(currentUserBetAtom);
-  const setHandSize = useSetAtom(handSizeAtom);
+  const credential = useAtomValue(joinCredentialAtom);
+  const userId = user?.id;
+  const store = useStore();
 
-  // High level approach here:
-  // Websocket message comes in, a specific handler is invoked and updates relevant atoms.
-  // Each component that uses those atoms gets rerendered with that state.
   const handleMessage = useCallback(
     (parsedMessage: IncomingMessage) => {
-      // Set specific atoms based on the message type, then push to specific atoms for handling
-      // We can then use the atoms directly or use atomWithListeners to use a callback
       switch (parsedMessage.type) {
+        case MessageType.Joined:
+          if (!parsedMessage.hasGame) {
+            store.set(gameStateAtom, GameState.WaitingForPlayers);
+            store.set(activePlayerIdAtom, null);
+            store.set(playerHandAtom, []);
+            store.set(playerHandSizesAtom, {});
+            store.set(playedCardsAtom, []);
+            store.set(currentTrickAtom, []);
+            store.set(lastPlayedCardAtom, null);
+            store.set(scoresAtom, {});
+            store.set(roundTricksWonAtom, {});
+            store.set(roundHistoryAtom, []);
+            store.set(trumpCardAtom, null);
+            store.set(playerBetsAtom, {});
+            store.set(currentUserBetAtom, 0);
+            store.set(handSizeAtom, 0);
+          }
+          setConnectionStatus(WebSocket.OPEN);
+          break;
         case MessageType.Presence:
-          const members = (parsedMessage as PresenceMessage).members as Array<RemoteMember>;
-          setRoomMembers(members);
+          store.set(roomMembersAtom, parsedMessage.members);
           break;
         case MessageType.GameStart:
-          // const startMessage = parsedMessage as GameStartMessage;
-          setGameState(GameState.Betting);
+          store.set(gameStateAtom, GameState.Betting);
           break;
         case MessageType.GameStateSync:
-          const syncMessage = parsedMessage as GameStateSyncMessage;
-          setGameState(syncMessage.phase);
-          setActivePlayerId(syncMessage.activePlayerId);
-          setPlayerHandSizes(syncMessage.playerHandSizes);
-          setPlayedCards(syncMessage.playedCards);
-          setCurrentTrick(syncMessage.trick);
-          setLastPlayedCard(syncMessage.trick.at(-1) ?? syncMessage.playedCards.at(-1) ?? null);
-          setScores(syncMessage.scores);
-          setRoundTricksWon(syncMessage.roundTricksWon);
-          setRoundHistory(syncMessage.roundHistory);
-          setTrumpCard(syncMessage.trumpCard);
-          setHandSize(syncMessage.handSize);
+          const syncMessage = parsedMessage;
+          store.set(gameStateAtom, syncMessage.phase);
+          store.set(activePlayerIdAtom, syncMessage.activePlayerId);
+          store.set(playerHandSizesAtom, syncMessage.playerHandSizes);
+          store.set(playedCardsAtom, syncMessage.playedCards);
+          store.set(currentTrickAtom, syncMessage.trick);
+          store.set(lastPlayedCardAtom, syncMessage.trick.at(-1) ?? syncMessage.playedCards.at(-1) ?? null);
+          store.set(scoresAtom, syncMessage.scores);
+          store.set(roundTricksWonAtom, syncMessage.roundTricksWon);
+          store.set(roundHistoryAtom, syncMessage.roundHistory);
+          store.set(trumpCardAtom, syncMessage.trumpCard);
+          store.set(handSizeAtom, syncMessage.handSize);
           if (syncMessage.playerBets) {
-            setPlayerBets(syncMessage.playerBets);
-            setCurrentUserBet(syncMessage.playerBets[user?.id ?? ''] ?? 0);
+            store.set(playerBetsAtom, syncMessage.playerBets);
+            store.set(currentUserBetAtom, syncMessage.playerBets[userId ?? ''] ?? 0);
           }
-          setPlayerHand((prev) => applyHandMessage(prev, user?.id, syncMessage));
+          store.set(playerHandAtom, (prev) => applyHandMessage(prev, userId, syncMessage));
           break;
         case MessageType.CardPlayed:
-          const playedMessage = parsedMessage as CardPlayedMessage;
-          setPlayedCards((prev) => [
+          const playedMessage = parsedMessage;
+          store.set(playedCardsAtom, (prev) => [
             ...prev,
             {
               userId: playedMessage.userId,
@@ -110,64 +103,39 @@ export function useWebsocket(roomId: string) {
               timestamp: playedMessage.timestamp ?? Date.now(),
             },
           ]);
-          setCurrentTrick(playedMessage.trick);
-          setLastPlayedCard(playedMessage.trick.at(-1) ?? null);
-          setPlayerHandSizes((prev) => ({
-            ...prev,
-            [playedMessage.userId]: playedMessage.remainingHandCount,
-          }));
+          store.set(currentTrickAtom, playedMessage.trick);
+          store.set(lastPlayedCardAtom, playedMessage.trick.at(-1) ?? null);
+          store.set(playerHandSizesAtom, (prev) => applyHandSizeMessage(prev, playedMessage));
           if (playedMessage.activePlayerId !== null) {
-            setActivePlayerId(playedMessage.activePlayerId);
+            store.set(activePlayerIdAtom, playedMessage.activePlayerId);
           }
-          setPlayerHand((prev) => applyHandMessage(prev, user?.id, playedMessage));
+          store.set(playerHandAtom, (prev) => applyHandMessage(prev, userId, playedMessage));
           break;
         case MessageType.TrickResolved:
           const resolvedMessage = parsedMessage;
-          setCurrentTrick([]);
-          setLastPlayedCard(resolvedMessage.completedTrick.at(-1) ?? null);
-          setRoundTricksWon(resolvedMessage.roundTricksWon);
-          setActivePlayerId(resolvedMessage.activePlayerId);
+          store.set(currentTrickAtom, []);
+          store.set(lastPlayedCardAtom, resolvedMessage.completedTrick.at(-1) ?? null);
+          store.set(roundTricksWonAtom, resolvedMessage.roundTricksWon);
+          store.set(activePlayerIdAtom, resolvedMessage.activePlayerId);
           break;
         case MessageType.BetPlaced:
-          const betMessage = parsedMessage as BetPlacedMessage;
-          setPlayerBets(betMessage.playerBets);
+          const betMessage = parsedMessage;
+          store.set(playerBetsAtom, betMessage.playerBets);
           // If all bets are placed, transition to playing phase
           if (betMessage.allBetsPlaced) {
-            setGameState(GameState.PlayingTricks);
-            setCurrentUserBet(null);
+            store.set(gameStateAtom, GameState.PlayingTricks);
+            store.set(currentUserBetAtom, null);
           }
           break;
         case MessageType.TurnUpdate:
-          const turnMessage = parsedMessage as TurnUpdateMessage;
-          setActivePlayerId(turnMessage.userId);
-          setCurrentTrick(turnMessage.trick);
-          break;
-        case MessageType.GameEnd:
-          break;
-        case MessageType.Join:
+          const turnMessage = parsedMessage;
+          store.set(activePlayerIdAtom, turnMessage.userId);
+          store.set(currentTrickAtom, turnMessage.trick);
           break;
       }
-      setPushIncoming(parsedMessage);
+      store.set(pushIncomingAtom, parsedMessage);
     },
-    [
-      setPushIncoming,
-      setRoomMembers,
-      setGameState,
-      setActivePlayerId,
-      setPlayerHand,
-      setPlayerHandSizes,
-      setPlayedCards,
-      setCurrentTrick,
-      setLastPlayedCard,
-      setScores,
-      setRoundTricksWon,
-      setRoundHistory,
-      setTrumpCard,
-      setPlayerBets,
-      setCurrentUserBet,
-      setHandSize,
-      user,
-    ]
+    [store, userId]
   );
 
   const send = useCallback(
@@ -184,102 +152,55 @@ export function useWebsocket(roomId: string) {
       const outgoingMessage = { ...message } as OutgoingMessage;
       if (outgoingMessage.type === MessageType.Join) {
         outgoingMessage.avatar = user.avatar;
+        outgoingMessage.credential = credential;
       }
       outgoingMessage.id = createMessageId();
       outgoingMessage.userId = user.id;
       outgoingMessage.roomId = roomId;
       outgoingMessage.timestamp = Date.now();
       const stringifiedMessage = JSON.stringify(outgoingMessage);
-      console.debug('Sending websocket message', outgoingMessage);
       wsRef.current?.send(stringifiedMessage);
     },
-    [user, roomId]
+    [user, roomId, credential]
   );
 
   useEffect(() => {
-    let disposed = false;
-    let reconnectAttempts = 0;
-    let reconnectTimer: number | undefined;
-
-    const scheduleReconnect = () => {
-      if (disposed) return;
-      const delay = Math.min(
-        initialReconnectInterval * 2 ** reconnectAttempts,
-        maxReconnectInterval
-      );
-      reconnectAttempts += 1;
-      reconnectTimer = window.setTimeout(connect, delay);
-    };
-
-    const connect = () => {
-      if (disposed) return;
-
-      try {
+    if (!user || !credential) return;
+    setConnectionError(undefined);
+    const stop = reconnectSocket(
+      () => {
         const client = hc<appType>(websocketUrl);
-        // Typing is weird here, but it works
-        const ws: WebSocket = (client.ws.initiate as any).$ws(0);
-        wsRef.current = ws;
-        setConnectionStatus(ws.readyState);
-
-        ws.onopen = () => {
-          if (disposed || wsRef.current !== ws) return;
-          reconnectAttempts = 0;
-          setConnectionStatus(WebSocket.OPEN);
-          // Joining again restores this tab to the room after a disconnect.
-          send({ type: MessageType.Join, roomId });
-        };
-
-        ws.onmessage = (evt: MessageEvent<string>) => {
-          if (disposed || wsRef.current !== ws) return;
-          try {
-            const parsed = JSON.parse(evt.data) as IncomingMessage;
-            console.debug('Received websocket message', parsed);
-            // Basic validation: must have type
-            if (!parsed || typeof parsed.type !== 'string') {
-              console.warn('Malformed incoming message (missing type)', parsed);
-              return;
-            }
-            handleMessage(parsed);
-          } catch (err) {
-            console.warn('Failed to parse websocket message', err);
-          }
-        };
-
-        ws.onerror = (err: Event) => {
-          console.warn('Websocket error', err);
-        };
-
-        ws.onclose = () => {
-          console.debug('Websocket closed.');
-          if (wsRef.current === ws) {
-            wsRef.current = null;
-            setConnectionStatus(WebSocket.CLOSED);
-          }
-          // Unexpected closes reconnect. Cleanup sets disposed first, so it
-          // never starts a replacement socket after unmount or room change.
-          scheduleReconnect();
-        };
-      } catch (err) {
-        console.warn('Failed to create websocket connection', err);
+        const socket: WebSocket = (client.ws.initiate as any).$ws(0);
+        setConnectionStatus(socket.readyState);
+        return socket;
+      },
+      (socket) => {
+        wsRef.current = socket;
+        send({ type: MessageType.Join });
+      },
+      (event) => {
+        try {
+          const message = JSON.parse(event.data) as IncomingMessage;
+          if (message && typeof message.type === 'string') handleMessage(message);
+        } catch (error) {
+          console.warn('Failed to handle websocket message', error);
+        }
+      },
+      (event) => {
+        wsRef.current = null;
         setConnectionStatus(WebSocket.CLOSED);
-        scheduleReconnect();
+        if (event?.code === 4001 || event?.code === 4003) {
+          setConnectionError(event.code === 4001 ? 'This seat is open in another connection.' : 'Your identity could not be verified. Reload to sign in again.');
+        }
       }
-    };
-
-    connect();
-
+    );
     return () => {
-      disposed = true;
-      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
-      const ws = wsRef.current;
       wsRef.current = null;
-      if (ws && ws.readyState < WebSocket.CLOSING) {
-        ws.close(1000, 'component unmounted');
-      }
+      stop();
     };
-  }, [handleMessage, roomId, send]);
+  }, [credential, handleMessage, send, user]);
 
-  return { send, connectionStatus };
+  return { send, connectionStatus, connectionError };
 }
 
 export default useWebsocket;

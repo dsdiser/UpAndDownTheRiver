@@ -7,7 +7,12 @@ interface OAuthResponse {
   scope: string;
 }
 
-export const apiApp = new Hono<{ Bindings: Env }>()
+type DiscordBindings = {
+  VITE_DISCORD_CLIENT_ID: string;
+  DISCORD_CLIENT_SECRET: string;
+};
+
+export const apiApp = new Hono<{ Bindings: DiscordBindings }>()
   .on(['POST'], ['/token', '/token/'], async (c: Context) => {
     const ip = c.req.header('x-forwarded-for') || (c.req as any).conn?.remoteAddr || 'unknown';
     console.debug('Got request for /api/token for ' + ip);

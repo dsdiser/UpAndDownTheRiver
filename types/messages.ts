@@ -11,6 +11,8 @@ export enum MessageType {
   TrickResolved = 'trick:resolved',
   TurnUpdate = 'game:turn:update',
   GameEnd = 'game:end',
+  EndStalledGame = 'game:end-stalled',
+  Joined = 'room:joined',
   Presence = 'presence',
 }
 
@@ -29,9 +31,12 @@ export interface BaseMessage {
   id: string;
 }
 
+export type JoinCredential = { kind: 'guest'; secret: string } | { kind: 'discord'; token: string };
+
 export interface JoinMessage extends BaseMessage {
   type: MessageType.Join;
   avatar?: string;
+  credential?: JoinCredential;
   roomMembers?: string[];
 }
 
@@ -137,6 +142,7 @@ export interface TurnUpdateMessage extends BaseMessage {
 
 export type IncomingMessage =
   | JoinMessage
+  | (BaseMessage & { type: MessageType.Joined; hasGame: boolean })
   | GameStartMessage
   | GameStateSyncMessage
   | BetPlacedMessage

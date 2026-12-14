@@ -42,7 +42,7 @@ const RiverApp: React.FC = () => {
   const user = useAtomValue(userAtom);
   const roomMembers = useAtomValue(roomMembersAtom);
   const gameState = useAtomValue(gameStateAtom);
-  const { send, connectionStatus } = useWebsocket(instanceId);
+  const { send, connectionStatus, connectionError } = useWebsocket(instanceId);
 
   const debugOverlay = !inIframe && (
     <DebugOverlay
@@ -73,7 +73,7 @@ const RiverApp: React.FC = () => {
     return (
       <>
         {debugOverlay}
-        <LoadingScreen message="Connecting to room" />
+        <LoadingScreen message={connectionError ?? 'Connecting to room'} />
       </>
     );
   }
