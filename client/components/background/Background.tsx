@@ -1,6 +1,39 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { Camera, Geometry, GPGPU, Mesh, Program, Renderer } from 'ogl';
 import styles from './Background.module.css';
+import { createShaderPerformance } from './shader-performance';
+
+const showRiverRibbons = false;
+const swellSpeed = 0.65;
+
+const guideCurves = [
+  [[-0.35, 0.14], [0.17, 0.29], [0.67, 0.06], [1.43, 0.19]],
+  [[-0.34, 0.32], [0.24, 0.15], [0.65, 0.41], [1.41, 0.28]],
+  [[-0.36, 0.44], [0.17, 0.54], [0.73, 0.31], [1.44, 0.45]],
+  [[-0.34, 0.61], [0.19, 0.74], [0.70, 0.43], [1.41, 0.60]],
+  [[-0.35, 0.75], [0.24, 0.58], [0.68, 0.89], [1.43, 0.73]],
+  [[-0.34, 0.87], [0.18, 0.97], [0.72, 0.72], [1.41, 0.87]],
+  [[-0.26, 0.22], [0.23, 0.06], [0.70, 0.25], [1.32, 0.16]],
+  [[-0.26, 0.39], [0.19, 0.47], [0.65, 0.24], [1.32, 0.37]],
+  [[-0.26, 0.55], [0.21, 0.38], [0.67, 0.68], [1.32, 0.54]],
+  [[-0.26, 0.81], [0.25, 0.91], [0.66, 0.62], [1.32, 0.82]],
+];
+
+const forwardCurves = guideCurves.flatMap((curve, index) => {
+  const offset = index % 2 === 0 ? 0.05 : -0.05;
+  return [curve, curve.map(([x, y], point) => [x, y + offset * (point % 2 === 0 ? 1 : 0.45)])];
+});
+const reverseCurves = forwardCurves.map((curve, index) =>
+  curve.map(([x, y]) => [1 - x, y + (index % 2 === 0 ? 0.025 : -0.025)])
+);
+const burstCurves = [...forwardCurves, ...reverseCurves];
+
+// Spread travel times across 14–34 seconds and interleave slow and fast swells.
+const burstDurations = burstCurves.map((_, index) => {
+  const slot = (index * 9) % forwardCurves.length;
+  const offset = index < forwardCurves.length ? 0 : 0.5;
+  return 14 + (slot + offset) * (20 / (forwardCurves.length - 1));
+});
 
 // Shader code from https://www.shadertoy.com/view/lsdBDS with some modifications for dynamic belt
 const vertexShader = `
@@ -17,8 +50,12 @@ const waveSimulationFragmentShader = `
   precision highp float;
   uniform sampler2D tMap;
   uniform vec2 uTexel;
-  uniform vec2 uBursts[3];
+  uniform vec2 uBursts[${burstCurves.length}];
   varying vec2 vUv;
+
+  float wavePulse(float distanceToBurst) {
+    return cos(min(distanceToBurst / 0.085, 3.14159265)) + 1.0;
+  }
 
   void main() {
     vec4 state = texture2D(tMap, vUv);
@@ -32,21 +69,42 @@ const waveSimulationFragmentShader = `
     float height = ((north + south + east + west) * 0.5 - state.g) * 0.30
                  + state.r * 0.65;
     float nearestBurst = 10.0;
-    for (int i = 0; i < 3; ++i) {
-      // Stretch each impulse along the river's horizontal flow direction.
-      vec2 delta = (vUv - uBursts[i]) * vec2(0.7, 1.0);
-      float distanceToBurst = length(delta);
+    float forwardImpulse = 0.0;
+    float totalImpulse = 0.0;
+    for (int i = 0; i < ${burstCurves.length}; ++i) {
+      vec2 delta = vUv - uBursts[i];
+      bool forward = i < ${forwardCurves.length};
+      if (!forward) delta.x = -delta.x;
+      float size = mix(0.38, 1.10, mod(float(i) * 7.0, 20.0) / 19.0);
+      delta /= size;
+      // Neither the crest nor its shoulder has any influence outside these bounds.
+      if (abs(delta.x) > 0.42 || abs(delta.y) > 0.22) continue;
+
+      // Push one tip forward and tuck the opposite side back to curl the crest.
+      float across = delta.y - 0.20 * delta.x;
+      float tip = (across + 0.043) / 0.032;
+      float hollow = (across - 0.024) / 0.046;
+      float curl = 0.099 * exp(-tip * tip) - 0.048 * exp(-hollow * hollow);
+      float face = delta.x - curl;
+      float lengthwise = face * mix(1.05, 1.8, smoothstep(-0.04, 0.04, face));
+      float distanceToBurst = length(vec2(lengthwise, across * 2.5));
       nearestBurst = min(nearestBurst, distanceToBurst);
-      float phase = clamp(distanceToBurst / 0.13, 0.0, 3.14159265);
-      // The cosine pulse reaches zero at its radius and contributes nothing outside it.
-      height += (cos(phase) + 1.0) * 0.035;
+      // Let a smaller pulse overlap the rear shoulder of each crest.
+      vec2 shoulder = delta + vec2(0.115, -0.023);
+      float shoulderDistance = length(shoulder * vec2(1.4, 3.4));
+      float impulse = wavePulse(distanceToBurst) * 0.030 + wavePulse(shoulderDistance) * 0.015;
+      height += impulse * 1.10;
+      totalImpulse += impulse;
+      if (forward) forwardImpulse += impulse;
     }
 
-    float slope = abs(north + south + east + west - 4.0 * state.r);
-    float newTrail = max(state.b * 0.99,
-                         max(smoothstep(0.035, 0.14, slope) * 0.72,
-                             (1.0 - smoothstep(0.018, 0.11, nearestBurst)) * 0.65));
-    gl_FragColor = vec4(height, state.r, newTrail, 1.0);
+    float burstWake = (1.0 - smoothstep(0.025, 0.09, nearestBurst)) * 0.8;
+    float newTrail = max(state.b * 0.982, burstWake);
+    // Store the local blend of directions so foam follows the leading face.
+    float directionMix = totalImpulse > 0.001
+      ? mix(state.a, forwardImpulse / totalImpulse, 0.35)
+      : state.a;
+    gl_FragColor = vec4(height, state.r, newTrail, directionMix);
   }
 `;
 
@@ -56,7 +114,9 @@ const fragmentShader = `
   uniform vec3 iResolution;
   uniform int iBeltCount;
   uniform float iTime;
+  uniform float uSwellTime;
   uniform sampler2D uWaveState;
+  uniform vec2 uWaveTexel;
   varying vec2 vUv;
 
   const vec3 red    = vec3(0.10, 0.30, 0.34);
@@ -72,6 +132,50 @@ const fragmentShader = `
 
   float rand(float x) {
     return fract(sin(x) * 43758.5453);
+  }
+
+  void sampleWaveSurface(vec2 uv, out vec3 surface, out vec2 slope) {
+#ifdef LINEAR_WAVE_SAMPLER
+    // The RGBA16F sampler performs the same bilinear interpolation at all five
+    // positions. Keep the slope one simulation texel wide at every resolution.
+    vec2 dx = vec2(uWaveTexel.x, 0.0);
+    vec2 dy = vec2(0.0, uWaveTexel.y);
+    surface = texture2D(uWaveState, uv).rba;
+    float south = texture2D(uWaveState, uv - dy).r;
+    float north = texture2D(uWaveState, uv + dy).r;
+    float west = texture2D(uWaveState, uv - dx).r;
+    float east = texture2D(uWaveState, uv + dx).r;
+    slope = vec2(west - east, south - north);
+#else
+    // Bilinear samples of height, wake and direction. Reuse the central four
+    // texels when interpolating the four adjacent heights for the foam.
+    vec2 cell = uv / uWaveTexel - 0.5;
+    vec2 center = (floor(cell) + 0.5) * uWaveTexel;
+    vec2 f = fract(cell);
+    vec2 dx = vec2(uWaveTexel.x, 0.0);
+    vec2 dy = vec2(0.0, uWaveTexel.y);
+    vec3 bottomLeft = texture2D(uWaveState, center).rba;
+    vec3 bottomRight = texture2D(uWaveState, center + dx).rba;
+    vec3 topLeft = texture2D(uWaveState, center + dy).rba;
+    vec3 topRight = texture2D(uWaveState, center + dx + dy).rba;
+    vec3 bottom = mix(bottomLeft, bottomRight, f.x);
+    vec3 top = mix(topLeft, topRight, f.x);
+    surface = mix(bottom, top, f.y);
+
+    float southEdge = mix(texture2D(uWaveState, center - dy).r,
+                          texture2D(uWaveState, center + dx - dy).r, f.x);
+    float northEdge = mix(texture2D(uWaveState, center + 2.0 * dy).r,
+                          texture2D(uWaveState, center + dx + 2.0 * dy).r, f.x);
+    float westEdge = mix(texture2D(uWaveState, center - dx).r,
+                         texture2D(uWaveState, center - dx + dy).r, f.y);
+    float eastEdge = mix(texture2D(uWaveState, center + 2.0 * dx).r,
+                         texture2D(uWaveState, center + 2.0 * dx + dy).r, f.y);
+    float south = mix(southEdge, bottom.x, f.y);
+    float north = mix(top.x, northEdge, f.y);
+    float west = mix(westEdge, mix(bottomLeft.x, topLeft.x, f.y), f.x);
+    float east = mix(mix(bottomRight.x, topRight.x, f.y), eastEdge, f.x);
+    slope = vec2(west - east, south - north);
+#endif
   }
 
   // Helper function that returns 1 if f is between
@@ -251,35 +355,40 @@ const fragmentShader = `
     float stripe = pattern(int(id), p);
     vec3 color = mix(mix(fg, bg, stripe), black, outline);
 
-    // Shade the simulated 2D height field in hard toon bands, and derive
-    // foam from its curvature plus the decaying wake history channel.
+    // Translate the reference's height, surface slope and wake thresholds to a
+    // top-down view. Narrow transitions soften pixel edges without blurring the bands.
     float darkWaterMask = 1.0 - smoothstep(-0.95, -0.2, id);
-    vec2 waveUv = vUv;
-    vec4 waveState = texture2D(uWaveState, waveUv);
-    float northHeight = texture2D(uWaveState, waveUv + vec2(0.0, 0.00390625)).r;
-    float southHeight = texture2D(uWaveState, waveUv - vec2(0.0, 0.00390625)).r;
-    float eastHeight = texture2D(uWaveState, waveUv + vec2(0.00390625, 0.0)).r;
-    float westHeight = texture2D(uWaveState, waveUv - vec2(0.00390625, 0.0)).r;
-    float height = waveState.r;
-    float curvature = abs(northHeight + southHeight + eastHeight + westHeight - 4.0 * height);
-    float lowBand = smoothstep(0.045, 0.065, height);
-    float middleBand = smoothstep(0.14, 0.17, height);
-    float highBand = smoothstep(0.29, 0.33, height);
-    float ridgeFoam = smoothstep(0.05, 0.12, curvature) * smoothstep(0.10, 0.17, height);
-    float wakeFoam = smoothstep(0.34, 0.64, waveState.b);
-    color = mix(color, vec3(0.04, 0.13, 0.18), lowBand * darkWaterMask * 0.82);
-    color = mix(color, vec3(0.09, 0.25, 0.32), middleBand * darkWaterMask * 0.78);
-    color = mix(color, vec3(0.21, 0.40, 0.46), highBand * darkWaterMask * 0.78);
-    color = mix(color, vec3(0.55, 0.73, 0.71), max(ridgeFoam, wakeFoam) * darkWaterMask * 0.62);
+    vec3 waveSurface;
+    vec2 slope;
+    sampleWaveSurface(vUv, waveSurface, slope);
+    float height = waveSurface.x;
+    float leadingFace = mix(
+      smoothstep(0.003, 0.025, -slope.x),
+      smoothstep(0.003, 0.025, slope.x),
+      waveSurface.z
+    );
+    float ripple = sin(p.x * 33.0 + p.y * 61.0 - uSwellTime * 0.6) * 0.025;
+    float contour = height + ripple;
+    float lowBand = smoothstep(0.084, 0.096, contour);
+    float middleBand = smoothstep(0.254, 0.266, contour);
+    float highBand = smoothstep(0.564, 0.576, contour);
+    float scallop = sin(p.y * 72.0 + p.x * 19.0 - uSwellTime * 0.45) * 0.028;
+    float crestLine = high_between(contour + scallop, 0.57, 0.63) * leadingFace;
+    // A broad highlight on the raised, flatter part of the swell. Using the
+    // first derivative here avoids amplifying texture precision into blocks.
+    float peakFoam = smoothstep(0.85, 1.18, height)
+                   * (1.0 - smoothstep(0.014, 0.055, length(slope)));
+    float wakeLine = high_between(waveSurface.y + ripple * 1.8, 0.29, 0.40);
+    float wakeFoam = wakeLine * (1.0 - lowBand) * smoothstep(-0.15, 0.45, sin(p.x * 47.0 + p.y * 79.0));
+    vec3 water = mix(white, vec3(0.037, 0.135, 0.20), lowBand);
+    water = mix(water, vec3(0.073, 0.212, 0.29), middleBand);
+    water = mix(water, vec3(0.13, 0.32, 0.39), highBand);
+    water = mix(water, vec3(0.28, 0.47, 0.52), wakeFoam * 0.35);
+    water = mix(water, vec3(0.49, 0.67, 0.68), max(crestLine, peakFoam * 0.35) * 0.66);
+    color = mix(color, water, darkWaterMask);
     gl_FragColor = vec4(color, 1.0);
   }
 `;
-
-const burstCurves = [
-  [[-0.12, 0.24], [0.18, 0.42], [0.68, 0.08], [1.12, 0.34]],
-  [[-0.12, 0.52], [0.20, 0.68], [0.72, 0.34], [1.12, 0.58]],
-  [[-0.12, 0.80], [0.24, 0.58], [0.74, 0.92], [1.12, 0.72]],
-];
 
 function cubicBezierPoint(points: number[][], t: number) {
   const inverseT = 1 - t;
@@ -295,12 +404,25 @@ function cubicBezierPoint(points: number[][], t: number) {
 
 const Background: React.FC = () => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const performanceRef = useRef<HTMLPreElement | null>(null);
 
   useLayoutEffect(() => {
     if (!containerRef.current) return;
 
     const renderer = new Renderer({ dpr: Math.min(window.devicePixelRatio, 2) });
     const gl = renderer.gl;
+    const perfMode = new URLSearchParams(window.location.search).get('shaderPerf');
+    const webgl2 = 'createSampler' in gl ? gl : undefined;
+    const linearSampler = perfMode === 'baseline' ? null : webgl2?.createSampler();
+    if (webgl2 && linearSampler) {
+      webgl2.samplerParameteri(linearSampler, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      webgl2.samplerParameteri(linearSampler, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      webgl2.samplerParameteri(linearSampler, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      webgl2.samplerParameteri(linearSampler, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+    const shaderPerformance = performanceRef.current
+      ? createShaderPerformance(gl, performanceRef.current, linearSampler ? 'Hardware bilinear' : 'Manual bilinear')
+      : undefined;
     gl.clearColor(0.0, 0.0, 0.0, 0.0);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
@@ -315,17 +437,19 @@ const Background: React.FC = () => {
 
     const program = new Program(gl, {
       vertex: vertexShader,
-      fragment: fragmentShader,
+      fragment: linearSampler ? '#define LINEAR_WAVE_SAMPLER\n' + fragmentShader : fragmentShader,
       uniforms: {
         iTime: { value: 0 },
+        uSwellTime: { value: 0 },
         iResolution: { value: [window.innerWidth, window.innerHeight, 1] },
-        iBeltCount: { value: 5 },
+        iBeltCount: { value: showRiverRibbons ? 5 : 0 },
       },
     });
 
     const mesh = new Mesh(gl, { geometry, program });
 
     const waveMapSize = 256;
+    const texel = [1 / waveMapSize, 1 / waveMapSize];
     const waveSimulation = new GPGPU(gl, {
       data: new Float32Array(waveMapSize * waveMapSize * 4),
     });
@@ -334,11 +458,12 @@ const Background: React.FC = () => {
     const simulationPass = waveSimulation.addPass({
       fragment: waveSimulationFragmentShader,
       uniforms: {
-        uTexel: { value: [1 / waveMapSize, 1 / waveMapSize] },
+        uTexel: { value: texel },
         uBursts: { value: burstPositions },
       },
     });
     program.uniforms.uWaveState = waveSimulation.uniform;
+    program.uniforms.uWaveTexel = { value: texel };
 
     const resize = () => {
       const width = containerRef.current?.clientWidth ?? window.innerWidth;
@@ -349,31 +474,55 @@ const Background: React.FC = () => {
 
     resize();
 
-    let frameId = 0;
-    const animate = (t: number) => {
-      const elapsed = t * 0.001;
+    let elapsed = 0;
+    let swellTime = 0;
+    const simulate = () => {
       for (let i = 0; i < burstCurves.length; i += 1) {
-        const progress = (elapsed / 18 + i / burstCurves.length) % 1;
+        const progress = (swellTime / burstDurations[i] + i * 0.618) % 1;
         const position = cubicBezierPoint(burstCurves[i], progress);
         burstPositions[i][0] = position[0];
         burstPositions[i][1] = position[1];
       }
       waveSimulation.render();
-      program.uniforms.iTime.value = t * 0.001;
+    };
+    const draw = () => {
+      program.uniforms.iTime.value = elapsed;
+      program.uniforms.uSwellTime.value = swellTime;
+      // OGL assigns the only texture uniform to unit 0. Scope the sampler to
+      // this draw so the feedback pass keeps its original texture sampling.
+      if (webgl2 && linearSampler) webgl2.bindSampler(0, linearSampler);
       renderer.render({ scene: mesh, camera });
+      if (webgl2 && linearSampler) webgl2.bindSampler(0, null);
+    };
+    const animate = (t: number) => {
+      elapsed = t * 0.001;
+      swellTime = elapsed * swellSpeed;
+      if (shaderPerformance) {
+        const mode = shaderPerformance.frame(t);
+        if (mode.simulate) shaderPerformance.run('simulation', simulate);
+        if (mode.draw) shaderPerformance.run('draw', draw);
+      } else {
+        simulate();
+        draw();
+      }
       frameId = requestAnimationFrame(animate);
     };
-    frameId = requestAnimationFrame(animate);
+    let frameId = requestAnimationFrame(animate);
+    const resetPerformance = () => shaderPerformance?.reset();
+    if (shaderPerformance) document.addEventListener('visibilitychange', resetPerformance);
     window.addEventListener('resize', resize);
 
     const incrementBeltCount = (_e: Event) => {
       // TODO: make this change off of the round count, emit a custom event with the number
       program.uniforms.iBeltCount.value = program.uniforms.iBeltCount.value + 1;
     };
-    window.addEventListener('loopcount', incrementBeltCount);
+    if (showRiverRibbons) window.addEventListener('loopcount', incrementBeltCount);
 
     return () => {
       cancelAnimationFrame(frameId);
+      document.removeEventListener('visibilitychange', resetPerformance);
+      shaderPerformance?.dispose();
+      if (webgl2 && linearSampler) webgl2.deleteSampler(linearSampler);
       window.removeEventListener('resize', resize);
       window.removeEventListener('loopcount', incrementBeltCount);
       simulationPass.program.remove();
@@ -392,6 +541,9 @@ const Background: React.FC = () => {
   return (
     <>
       <div className={styles.background} ref={containerRef} />
+      {new URLSearchParams(window.location.search).has('shaderPerf') && (
+        <pre aria-label="Shader performance" className={styles.performance} ref={performanceRef} />
+      )}
       {/* <button
         className={styles.debugButton}
         onClick={() => {
