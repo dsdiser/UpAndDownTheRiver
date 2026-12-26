@@ -6,7 +6,7 @@ import { DiscordContextProvider, useDiscordSdk } from './hooks/useDiscordSdk';
 import { Provider as JotaiProvider, useAtomValue } from 'jotai';
 import useWebsocket from './hooks/useWebsocket';
 import DebugOverlay from './components/debug-overlay/DebugOverlay';
-import Background from './components/background/Background';
+import Background from './components/background/RiverSurface';
 import { userAtom, roomMembersAtom } from './state/userAtoms';
 import { gameStateAtom } from './state/gameStateAtom';
 import { GameState } from './types/gameState';

@@ -1,0 +1,145 @@
+import { useEffect, useRef } from 'react';
+import { Mesh, Plane, Program, Renderer } from 'ogl';
+import styles from './Background.module.css';
+
+const waveSpeed = 0.36;
+
+const vertex = /* glsl */ `
+  attribute vec3 position;
+  uniform float aspect;
+  uniform float time;
+  varying vec2 surface;
+  varying vec3 swell;
+
+  // Accumulate elevation and its two spatial derivatives for smooth lighting.
+  vec3 wave(vec2 direction, float amplitude, float phase) {
+    float angle = dot(direction, surface) + phase + time * sqrt(length(direction));
+    return amplitude * vec3(sin(angle), direction * cos(angle));
+  }
+
+  void main() {
+    // Tilt the plane away from the viewer and leave room for crests above the edges.
+    float span = min(aspect, 1.0);
+    surface = position.xy * vec2(aspect, 2.65) / span;
+    // Bend the wave fronts with two broader currents moving across the river.
+    vec3 bend = wave(vec2(1.8, -1.15), 0.122, 0.4)
+              + wave(vec2(3.65, 1.95), 0.048, 2.7);
+    surface.y += bend.x;
+
+    // Nearby wavelengths interfere, forming groups of tall and low swells.
+    swell = wave(vec2(3.1, 5.2), 0.059, 1.7)
+          + wave(vec2(1.35, 6.35), 0.021, 2.35)
+          + wave(vec2(-2.3, 6.8), 0.029, 2.1)
+          + wave(vec2(-3.85, 8.2), 0.013, 4.6)
+          + wave(vec2(-4.7, 3.1), 0.024, 0.9)
+          + wave(vec2(5.4, 10.5), 0.024, 0.2)
+          + wave(vec2(-7.5, 11.2), 0.015, 1.3)
+          + wave(vec2(12.0, 16.0), 0.009, 2.8)
+          + wave(vec2(-18.0, 20.0), 0.005, 0.5);
+    // Transform the slopes back so lighting and foam follow the curved crests.
+    swell.yz += swell.z * bend.yz;
+    surface.y -= bend.x;
+    float height = swell.x * (1.0 + 1.65 * swell.x);
+    gl_Position = vec4(position.x, position.y + height * span, position.y * 0.5, 1.0);
+  }
+`;
+
+const fragment = /* glsl */ `
+  precision highp float;
+  uniform float time;
+  varying vec2 surface;
+  varying vec3 swell;
+
+  float hash(vec2 point) {
+    vec3 p = fract(point.xyx * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  float noise(vec2 point) {
+    vec2 cell = floor(point);
+    vec2 f = fract(point);
+    f = f*f*(3.0 - 2.0*f);
+    return mix(mix(hash(cell), hash(cell + vec2(1,0)), f.x),
+               mix(hash(cell + vec2(0,1)), hash(cell + vec2(1,1)), f.x), f.y);
+  }
+
+  void main() {
+    vec2 p = surface + vec2(0.09, 0.32) * time;
+    float drift = noise(p * 9.0);
+    vec2 flow = p + vec2(0.028 * drift, 0.12 * swell.x + 0.022 * drift);
+    float ripple = noise(flow * vec2(30.0, 60.0));
+    float fleck = noise(flow * vec2(119.0, 185.0) + 2.5 * ripple);
+    float spray = noise(flow * vec2(245.0, 420.0) - time);
+    float textureHeight = (drift - 0.5) * 0.14 + (ripple - 0.5) * 0.10
+                        + (fleck - 0.5) * 0.055;
+    float light = 0.36 + 2.3 * swell.x - 0.39 * swell.z - 0.16 * swell.y + textureHeight;
+    vec3 water = mix(vec3(0.025, 0.10, 0.14), vec3(0.037, 0.135, 0.20),
+                     smoothstep(0.02, 0.14, light));
+    water = mix(water, vec3(0.073, 0.212, 0.29), smoothstep(0.32, 0.41, light));
+    water = mix(water, vec3(0.13, 0.32, 0.39), smoothstep(0.62, 0.75, light));
+
+    // Break the ribbons along the ridge into trails of foam on the back slope.
+    float ridge = swell.z + textureHeight * 1.4;
+    float line = 1.0 - smoothstep(0.018, 0.095, abs(ridge));
+    float crest = smoothstep(0.043, 0.13, swell.x + textureHeight * 0.26);
+    float bubbles = 0.48 * fleck + 0.32 * spray + 0.20 * ripple;
+    float froth = smoothstep(0.57, 0.71, bubbles + crest * 0.13 - abs(ridge) * 0.38);
+    float foam = crest * max(froth, line * (0.35 + bubbles));
+    water = mix(water, vec3(0.28, 0.47, 0.52), foam);
+    water = mix(water, vec3(0.49, 0.67, 0.68), foam * smoothstep(0.45, 0.7, bubbles));
+    gl_FragColor = vec4(water, 1.0);
+  }
+`;
+
+export default function RiverSurface() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const container = ref.current;
+    if (!container) return;
+    const canvas = document.createElement('canvas');
+    if (!canvas.getContext('webgl2', { alpha: false }) && !canvas.getContext('webgl', { alpha: false })) return;
+
+    const renderer = new Renderer({ canvas, dpr: Math.min(window.devicePixelRatio, 1.5) });
+    const gl = renderer.gl;
+    const geometry = new Plane(gl, { width: 2, height: 2.6, widthSegments: 214, heightSegments: 280 });
+    const uniforms = { time: { value: 0 }, aspect: { value: 1 } };
+    const program = new Program(gl, { vertex, fragment, uniforms, cullFace: false });
+    const mesh = new Mesh(gl, { geometry, program });
+    container.appendChild(canvas);
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let frame = 0;
+    let previous = 0;
+    const draw = (now: number) => {
+      if (previous) uniforms.time.value += Math.min(now - previous, 100) * 0.001 * waveSpeed;
+      previous = now;
+      renderer.render({ scene: mesh });
+      if (!reducedMotion.matches) frame = requestAnimationFrame(draw);
+    };
+    const restart = () => {
+      cancelAnimationFrame(frame);
+      previous = 0;
+      if (document.hidden) return;
+      const { clientWidth, clientHeight } = container;
+      renderer.setSize(clientWidth, clientHeight);
+      uniforms.aspect.value = clientWidth / clientHeight;
+      draw(performance.now());
+    };
+    restart();
+    window.addEventListener('resize', restart);
+    document.addEventListener('visibilitychange', restart);
+    reducedMotion.addEventListener('change', restart);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', restart);
+      document.removeEventListener('visibilitychange', restart);
+      reducedMotion.removeEventListener('change', restart);
+      geometry.remove();
+      program.remove();
+      canvas.remove();
+    };
+  }, []);
+
+  return <div className={styles.background} ref={ref} aria-hidden="true" />;
+}
