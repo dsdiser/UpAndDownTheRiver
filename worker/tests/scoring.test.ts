@@ -107,7 +107,7 @@ describe('round scoring and starter rotation', () => {
       expect(game.handSize).toBe(expectedSize);
       const hands = Object.values(game.playerHands);
       expect(hands.map((hand) => hand.length)).toEqual(members.map(() => game.handSize));
-      const cards = [...hands.flat(), ...game.drawPile, ...(game.trumpCard ? [game.trumpCard] : [])];
+      const cards = [...hands.flat(), ...game.drawPile!, ...(game.trumpCard ? [game.trumpCard] : [])];
       expect(cards).toHaveLength(52);
       expect(new Set(cards).size).toBe(52);
 

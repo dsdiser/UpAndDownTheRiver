@@ -1,7 +1,7 @@
 import type { DurableObjectClass, DurableObjectState, WebSocket } from '@cloudflare/workers-types';
 import { MessageType } from '../../types/messages';
 import { MAX_PLAYERS, ROOM_FULL_CLOSE_CODE, roundCountBounds } from '../../types/game-limits';
-import type { GameStartMessage } from '../../types/messages';
+import type { GameStartMessage, BetPlacedMessage, CardPlayRequestMessage, CardPlayedMessage, TrickResolvedMessage } from '../../types/messages';
 import { GameState } from '../../client/types/gameState';
 import { buildInitialGameState, dealCardsForRound, isRoundComplete, type RoomGameState } from '../game/state';
 import { isLegalCardPlay, playCard } from '../game/tricks';
@@ -21,6 +21,8 @@ import {
 } from './messages';
 import { RoomStorage } from './storage';
 import { verifyPlayerIdentity } from './identity';
+
+type MoveEvent = BetPlacedMessage | CardPlayedMessage | TrickResolvedMessage;
 
 export class RoomDO implements DurableObjectClass {
   readonly connections: RoomConnections;
@@ -42,8 +44,8 @@ export class RoomDO implements DurableObjectClass {
   alarm() {
     return this.enqueue(async () => {
       for (const roomId of await this.games.dueRooms()) {
+        await this.advanceRoom(roomId);
         await this.updateReconnects(roomId);
-        await this.advanceAbsentPlayers(roomId);
         await this.broadcastPresence(roomId);
       }
       await this.games.expireRooms((roomId) => this.connections.has(roomId));
@@ -87,6 +89,7 @@ export class RoomDO implements DurableObjectClass {
     const { min, max } = roundCountBounds(connectedIds, activeGame?.roundNumber, activeGame?.turnOrder);
     const roundCount = Math.max(min, Math.min(requested, max));
     if (activeGame) {
+      if (activeGame.roundCount === roundCount) return;
       activeGame.roundCount = roundCount;
       activeGame.maxHandSize = Math.ceil(roundCount / 2);
       await this.games.saveRoomGameState(roomId, activeGame);
@@ -102,98 +105,83 @@ export class RoomDO implements DurableObjectClass {
     }));
   }
 
-  private async placeBet(roomId: string, userId: string, bet: number) {
+  // Commit an incoming action and any forced moves together. Keep each event's
+  // intermediate values, but publish nothing until the final state is durable.
+  private async advanceRoom(roomId: string, action?: BetPlacedMessage | CardPlayRequestMessage) {
+    const game = await this.games.getRoomGameState(roomId);
+    if (!game || game.phase === GameState.GameEnded || !this.connections.has(roomId)) return;
+    const deadlines = game.turnOrder.every(id => this.connections.hasMember(roomId, id))
+      ? {} : await this.games.reconnectTimes(roomId);
+    const now = Date.now();
+    const absent = (id: string) => deadlines[id] <= now && !this.connections.hasMember(roomId, id);
+    const events: MoveEvent[] = [];
 
-    const gameState = await this.games.getRoomGameState(roomId);
-    if (!gameState) return;
-    if (!gameState.turnOrder.includes(userId)) return;
-
-    // Only accept bets during betting phase
-    if (gameState.phase !== GameState.Betting) {
-      console.warn('Attempted to place bet outside of betting phase');
-      return;
-    }
-
-    if (gameState.playerBets[userId] !== null && gameState.playerBets[userId] !== undefined) {
-      console.warn(`Player ${userId} already submitted a bet for this round`);
-      return;
-    }
-
-    // Validate a single integer bet within the current hand size.
-    if (!Number.isInteger(bet) || bet < 0 || bet > gameState.handSize) {
-      console.warn(`Invalid bet amount: ${bet} (valid range: 0-${gameState.handSize})`);
-      return;
-    }
-
-    // Store the bet
-    gameState.playerBets[userId] = bet;
-
-    // Check if all bets are placed
-    const allBetsPlaced = gameState.turnOrder.every((playerId) =>
-      Number.isInteger(gameState.playerBets[playerId])
-    );
-
-    // If all bets are placed, transition to playing phase
-    if (allBetsPlaced) {
-      gameState.phase = GameState.PlayingTricks;
-      gameState.activePlayerId = gameState.roundStartingPlayerId;
-    }
-
-    // Save the updated state
-    await this.games.saveRoomGameState(roomId, gameState);
-
-    // Broadcast the bet to all players with allBetsPlaced flag
-    const betMessage = buildBetPlacedMessage(
-      roomId,
-      userId,
-      bet,
-      gameState.playerBets,
-      allBetsPlaced
-    );
-    this.broadcast(roomId, JSON.stringify(betMessage));
-  }
-
-  private async play(roomId: string, userId: string, card: string) {
-
-    const gameState = await this.games.getRoomGameState(roomId);
-    if (!gameState) return;
-
-    if (gameState.phase !== GameState.PlayingTricks) {
-      console.warn('Attempted to play a card outside the playing phase');
-      return;
-    }
-
-    const play = playCard(gameState, userId, card, Date.now());
-    if (!play) return;
-
-    const { playedCard, trick, trickWinnerId } = play;
-    const playedMessage = buildCardPlayedMessage(roomId, gameState, playedCard, trick);
-    const trickResolvedMessage = trickWinnerId
-      ? buildTrickResolvedMessage(roomId, trick, trickWinnerId, gameState.roundTricksWon)
-      : null;
-
-    const roundComplete = isRoundComplete(gameState);
-    let nextState = gameState;
-    if (roundComplete) {
-      applyRoundScore(gameState);
-      const members = this.connections.listMembers(roomId);
-      const deadlines = await this.games.reconnectTimes(roomId);
-      for (const [id, until] of Object.entries(deadlines)) {
-        if (until > Date.now() && !this.connections.hasMember(roomId, id)) members.push({ id, avatar: undefined });
+    const bet = (id: string, value: number) => {
+      if (game.phase !== GameState.Betting || !game.turnOrder.includes(id) ||
+          game.playerBets[id] != null || !Number.isInteger(value) || value < 0 || value > game.handSize) return;
+      game.playerBets[id] = value;
+      const complete = game.turnOrder.every(player => Number.isInteger(game.playerBets[player]));
+      if (complete) {
+        game.phase = GameState.PlayingTricks;
+        game.activePlayerId = game.roundStartingPlayerId;
       }
-      const nextRound = dealCardsForRound(gameState, members);
+      events.push(buildBetPlacedMessage(roomId, id, value, { ...game.playerBets }, complete));
+    };
+    const play = (id: string, card: string) => {
+      if (game.phase !== GameState.PlayingTricks) return false;
+      const result = playCard(game, id, card, Date.now());
+      if (!result) return false;
+      const { playedCard, trick, trickWinnerId } = result;
+      events.push(buildCardPlayedMessage(roomId, game, playedCard, trick));
+      if (trickWinnerId) {
+        events.push(buildTrickResolvedMessage(roomId, trick, trickWinnerId, { ...game.roundTricksWon }));
+      }
+      return true;
+    };
+
+    if (action?.type === MessageType.BetPlaced) bet(action.userId, action.bet);
+    if (action?.type === MessageType.CardPlayRequest) play(action.userId, action.card);
+    if (game.phase === GameState.Betting) {
+      for (const id of game.turnOrder) {
+        if (absent(id)) bet(id, 0);
+      }
+    }
+    while (game.phase === GameState.PlayingTricks && game.activePlayerId && absent(game.activePlayerId)) {
+      const id = game.activePlayerId;
+      const hand = game.playerHands[id];
+      const card = hand.find(c => isLegalCardPlay(hand, game.currentTrick, c, game.trumpCard));
+      if (!card || !play(id, card)) break;
+    }
+    if (!events.length) return;
+    const roundComplete = isRoundComplete(game);
+    let nextState = game;
+    if (roundComplete) {
+      applyRoundScore(game);
+      const members = this.connections.listMembers(roomId);
+      for (const [id, until] of Object.entries(deadlines)) {
+        if (until > now && !this.connections.hasMember(roomId, id)) members.push({ id, avatar: undefined });
+      }
+      const nextRound = dealCardsForRound(game, members);
       if (nextRound) nextState = nextRound;
-      else gameState.phase = GameState.GameEnded;
+      else game.phase = GameState.GameEnded;
     }
 
     await this.games.saveRoomGameState(roomId, nextState);
-    this.broadcast(roomId, JSON.stringify(playedMessage));
-    if (trickResolvedMessage) this.broadcast(roomId, JSON.stringify(trickResolvedMessage));
+    for (const event of events) this.broadcastMove(roomId, event);
     if (roundComplete) {
       this.syncRoomGameState(roomId, nextState);
       await this.updateReconnects(roomId);
     }
-    return true;
+  }
+
+  private broadcastMove(roomId: string, event: MoveEvent) {
+    // Existing sockets still expect full snapshots. New clients accumulate
+    // ordered deltas until the next full sync on deal or reconnect.
+    const compact = JSON.stringify(event, (key, value) =>
+      key === 'playerBets' || key === 'trick' ? undefined : value);
+    let full: string | undefined;
+    this.sendToMembers(roomId, (_, supportsDeltas) =>
+      supportsDeltas ? compact : (full ??= JSON.stringify(event)));
   }
 
   // fetch is used as the handoff for websocket upgrades from the Worker
@@ -253,8 +241,8 @@ export class RoomDO implements DurableObjectClass {
           ws.close(ROOM_FULL_CLOSE_CODE, 'Room is full');
           return;
         }
-        this.connections.addMemberToRoom(msg.roomId, { userId: msg.userId, avatar: msg.avatar ?? undefined, ws });
-        await this.updateReconnects(msg.roomId);
+        this.connections.addMemberToRoom(msg.roomId, { userId: msg.userId, avatar: msg.avatar ?? undefined, deltas: msg.deltas === true, ws });
+        if (gameState) await this.updateReconnects(msg.roomId);
         await this.broadcastPresence(msg.roomId);
 
         // If the player is joining, we just sync them to the current game state.
@@ -269,7 +257,7 @@ export class RoomDO implements DurableObjectClass {
           id: msg.id,
           hasGame: Boolean(gameState),
         }));
-        await this.advanceAbsentPlayers(msg.roomId);
+        if (gameState) await this.advanceRoom(msg.roomId);
         return;
       }
       // for other message types, the user must already be a member of the room
@@ -280,12 +268,8 @@ export class RoomDO implements DurableObjectClass {
         await this.handleGameStart(msg);
       } else if (msg.type === MessageType.LobbyRoundCount) {
         await this.setRoundCount(msg.roomId, msg.roundCount);
-      } else if (msg.type == MessageType.BetPlaced && isBetPlacedMessage(msg)) {
-        await this.placeBet(msg.roomId, msg.userId, msg.bet);
-        await this.advanceAbsentPlayers(msg.roomId);
-      } else if (msg.type == MessageType.CardPlayRequest && isCardPlayRequestMessage(msg)) {
-        await this.play(msg.roomId, msg.userId, msg.card);
-        await this.advanceAbsentPlayers(msg.roomId);
+      } else if (isBetPlacedMessage(msg) || isCardPlayRequestMessage(msg)) {
+        await this.advanceRoom(msg.roomId, msg);
       } else if (msg.type === MessageType.EndStalledGame) {
         await this.endStalledGame(msg.roomId, msg.userId);
       }
@@ -310,25 +294,6 @@ export class RoomDO implements DurableObjectClass {
     }
     if (Object.keys(previous).length || Object.keys(deadlines).length) {
       await this.games.setReconnectTimes(roomId, deadlines);
-    }
-  }
-
-  private async advanceAbsentPlayers(roomId: string) {
-    const game = await this.games.getRoomGameState(roomId);
-    if (!game || game.phase === GameState.GameEnded || !this.connections.has(roomId)) return;
-    const deadlines = await this.games.reconnectTimes(roomId);
-    const absent = (id: string) => deadlines[id] === 0 && !this.connections.hasMember(roomId, id);
-    if (game.phase === GameState.Betting) {
-      for (const id of game.turnOrder) {
-        if (absent(id) && game.playerBets[id] == null) await this.placeBet(roomId, id, 0);
-      }
-    }
-    // A winner may lead again. Every successful play consumes one card.
-    while (game.phase === GameState.PlayingTricks && game.activePlayerId && absent(game.activePlayerId)) {
-      const id = game.activePlayerId;
-      const hand = game.playerHands[id];
-      const card = hand.find(c => isLegalCardPlay(hand, game.currentTrick, c, game.trumpCard));
-      if (!card || !await this.play(roomId, id, card) || isRoundComplete(game)) break;
     }
   }
 
@@ -371,7 +336,7 @@ export class RoomDO implements DurableObjectClass {
     for (const roomId of this.connections.removeSocket(ws)) {
       if (this.connections.has(roomId)) {
         await this.updateReconnects(roomId);
-        await this.advanceAbsentPlayers(roomId);
+        await this.advanceRoom(roomId);
         await this.broadcastPresence(roomId);
       } else await this.games.retainEmptyRoom(roomId);
     }
@@ -402,7 +367,7 @@ export class RoomDO implements DurableObjectClass {
     );
   }
 
-  private sendToMembers(roomId: string, messageFor: (userId: string) => string) {
+  private sendToMembers(roomId: string, messageFor: (userId: string, deltas: boolean) => string) {
     this.connections.sendToMembers(roomId, messageFor, (ws) => {
       const cleanup = this.removeSocketFromAllRooms(ws);
       this.state.waitUntil?.(cleanup);

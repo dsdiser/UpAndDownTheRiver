@@ -1,3 +1,5 @@
+import { isLegalCardPlay } from '../game/tricks';
+import { GameState } from '../../client/types/gameState';
 import { guestIdFromSecret } from '../../types/guest-identity';
 import { MAX_PLAYERS, ROOM_FULL_CLOSE_CODE } from '../../types/game-limits';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -42,7 +44,7 @@ function makeState(sockets: Socket[] = [], values = new Map<string, any>()) {
 }
 
 const join = (room: RoomDO, socket: Socket, roomId: string, userId: string, secret = userId === user1 ? secret1 : secret2) =>
-  room.webSocketMessage(socket as any, JSON.stringify({ type: 'join', roomId, userId, id: 'join', credential: { kind: 'guest', secret } }));
+  room.webSocketMessage(socket as any, JSON.stringify({ type: 'join', roomId, userId, id: 'join', deltas: true, credential: { kind: 'guest', secret } }));
 
 describe('room reconnect grace period', () => {
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-01-01')); });
@@ -222,7 +224,10 @@ it('covers an offline seat after hibernation and omits it on the next deal', asy
     const send = (message: object) => room.webSocketMessage(second as any, JSON.stringify({
       roomId: 'r1', id: 'move', userId: user2, ...message,
     }));
+    const saves = vi.spyOn(state.storage, 'put');
     await send({ type: 'bet:placed', bet: 0 });
+    expect(saves).toHaveBeenCalledTimes(1);
+    expect(state.values.get(gameStateKey('r1')).currentTrick[0].userId).toBe(user1);
     expect(restored.currentTrick[0].userId).toBe(user1);
     await send({ type: 'card:play:request', card: restored.playerHands[user2][0] });
     expect(await room.games.getRoomGameState('r1')).toMatchObject({ roundNumber: 2, turnOrder: [user2] });
@@ -230,4 +235,110 @@ it('covers an offline seat after hibernation and omits it on the next deal', asy
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('bounds storage calls for a full eight-player game and room cleanup', async () => {
+  const state = makeState();
+  const get = vi.spyOn(state.storage, 'get');
+  const put = vi.spyOn(state.storage, 'put');
+  const list = vi.spyOn(state.storage, 'list');
+  const schedule = vi.spyOn(state.storage, 'setAlarm');
+  const remove = vi.spyOn(state.storage, 'delete');
+  const room = new RoomDO(state as any, {});
+  const sockets = new Map<string, Socket>();
+  for (let i = 0; i < 8; i++) {
+    const secret = String(i).repeat(64);
+    const id = await guestIdFromSecret(secret);
+    const socket = new Socket();
+    await join(room, socket, 'cost', id, secret);
+    sockets.set(id, socket);
+  }
+  const send = (userId: string, type: string, data = {}) =>
+    room.webSocketMessage(sockets.get(userId) as any, JSON.stringify({
+      type, userId, roomId: 'cost', id: 'move', ...data,
+    }));
+  await send([...sockets.keys()][0], 'game:start');
+  for (let move = 0; move < 112; move++) {
+    const game = (await room.games.getRoomGameState('cost'))!;
+    if (game.phase === GameState.Betting) {
+      await send(game.turnOrder.find(id => game.playerBets[id] == null)!, 'bet:placed', { bet: 0 });
+    } else {
+      const id = game.activePlayerId!;
+      const hand = game.playerHands[id];
+      const card = hand.find(c => isLegalCardPlay(hand, game.currentTrick, c, game.trumpCard));
+      await send(id, 'card:play:request', { card });
+    }
+  }
+  expect(state.values.get(gameStateKey('cost')).phase).toBe(GameState.GameEnded);
+  expect(put).toHaveBeenCalledTimes(113); // Start, 40 bets, 72 card plays.
+  expect(state.values.get(gameStateKey('cost'))).not.toHaveProperty('shuffledDeck');
+  const bytes = JSON.stringify([...sockets.values()].map(s => s.sent)).length;
+  expect(bytes).toBeLessThan(800_000); // Full broadcasts used about 1.29 MB.
+  for (const socket of sockets.values()) await room.removeSocketFromAllRooms(socket as any);
+  vi.useFakeTimers();
+  try {
+    vi.advanceTimersByTime(300001);
+    await room.alarm();
+    expect(state.values.size).toBe(0);
+    expect(get.mock.calls.length).toBeLessThanOrEqual(12);
+    expect(list.mock.calls.length).toBeLessThanOrEqual(4);
+    expect(put).toHaveBeenCalledTimes(114);
+    expect(schedule).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('keeps the first alarm when later rooms add or remove deadlines', async () => {
+  const state = makeState();
+  const room = new RoomDO(state as any, {});
+  const schedule = vi.spyOn(state.storage, 'setAlarm');
+  const list = vi.spyOn(state.storage, 'list');
+  const first = Date.now() + 10000;
+  await room.games.setReconnectTimes('first', { a: first });
+  await room.games.setReconnectTimes('later', { b: first + 1000 });
+  await room.games.setReconnectTimes('later', {});
+  expect(schedule).toHaveBeenCalledTimes(1);
+  expect(list).not.toHaveBeenCalled();
+  expect(state.storage.getAlarm()).toBe(first);
+});
+
+it('does not publish or retain a bet when persistence fails', async () => {
+  const state = makeState();
+  const room = new RoomDO(state as any, {});
+  const socket = new Socket();
+  await join(room, socket, 'r1', user1);
+  await room.games.saveRoomGameState('r1', buildInitialGameState([{ id: user1 }], 3));
+  vi.spyOn(state.storage, 'put').mockRejectedValueOnce(new Error('save failed'));
+  await room.webSocketMessage(socket as any, JSON.stringify({
+    type: 'bet:placed', roomId: 'r1', userId: user1, id: 'bet', bet: 1,
+  }));
+  expect(socket.sent.some(m => m.type === 'bet:placed')).toBe(false);
+  expect((await room.games.getRoomGameState('r1'))?.playerBets[user1]).toBeNull();
+});
+
+it('commits simultaneous timeout bets and consecutive automatic plays once per event', async () => {
+  const state = makeState();
+  const room = new RoomDO(state as any, {});
+  const socket = new Socket();
+  await join(room, socket, 'batch', user1);
+  const missing = Array.from({ length: 7 }, (_, i) => ({ id: 'offline' + i }));
+  const game = buildInitialGameState([...missing, { id: user1 }], 5);
+  await room.games.saveRoomGameState('batch', game);
+  await room.games.setReconnectTimes('batch', Object.fromEntries(missing.map(({ id }) => [id, Date.now()])));
+  const saves = vi.spyOn(state.storage, 'put');
+  const gameWrites = () => saves.mock.calls.filter(([key]) => key === gameStateKey('batch')).length;
+
+  await room.alarm();
+  expect(gameWrites()).toBe(1);
+  expect(socket.sent.filter(m => m.type === 'bet:placed')).toHaveLength(7);
+  await room.webSocketMessage(socket as any, JSON.stringify({
+    type: 'bet:placed', roomId: 'batch', userId: user1, id: 'bet', bet: 0,
+  }));
+  expect(gameWrites()).toBe(2);
+  expect(socket.sent.filter(m => m.type === 'card:played')).toHaveLength(7);
+  const restored = await new RoomDO(state as any, {}).games.getRoomGameState('batch');
+  expect(restored?.activePlayerId).toBe(user1);
+  expect(restored?.currentTrick.map(play => play.userId)).toEqual(missing.map(m => m.id));
 });

@@ -4,6 +4,7 @@ interface RoomMember {
   userId: string;
   avatar?: string;
   ws: WebSocket;
+  deltas?: boolean;
 }
 
 export class RoomConnections {
@@ -17,7 +18,7 @@ export class RoomConnections {
           if (meta && ws.readyState === 1) ws.close(1012, 'Reconnect required');
           continue;
         }
-        this.addMemberToRoom(meta.roomId, { userId: meta.userId, avatar: meta.avatar, ws });
+        this.addMemberToRoom(meta.roomId, { userId: meta.userId, avatar: meta.avatar, deltas: meta.deltas, ws });
       }
     } catch (error) {
       console.debug('RoomDO: websocket rehydration failed', error);
@@ -61,6 +62,7 @@ export class RoomConnections {
       userId: member.userId,
       avatar: member.avatar,
       verified: true,
+      deltas: member.deltas,
     });
   }
 
@@ -84,13 +86,13 @@ export class RoomConnections {
 
   sendToMembers(
     roomId: string,
-    messageFor: (userId: string) => string,
+    messageFor: (userId: string, deltas: boolean) => string,
     onDisconnect: (ws: WebSocket) => void
   ) {
     for (const member of Array.from(this.rooms.get(roomId) ?? [])) {
       try {
         if (member.ws.readyState === 1) {
-          member.ws.send(messageFor(member.userId));
+          member.ws.send(messageFor(member.userId, member.deltas === true));
           continue;
         }
       } catch (error) {

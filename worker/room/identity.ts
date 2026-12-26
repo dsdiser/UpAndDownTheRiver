@@ -1,6 +1,9 @@
 import { guestIdFromSecret } from '../../types/guest-identity';
 import type { JoinMessage } from '../../types/messages';
 
+// Share only concurrent lookups. Never reuse an authorization after it settles.
+const pendingUsers = new Map<string, Promise<string | undefined>>();
+
 export async function verifyPlayerIdentity(message: JoinMessage): Promise<boolean> {
   const credential = message.credential;
   if (credential?.kind === 'guest' && typeof credential.secret === 'string' &&
@@ -12,15 +15,25 @@ export async function verifyPlayerIdentity(message: JoinMessage): Promise<boolea
     return false;
   }
 
+  const token = credential.token;
+  let pending = pendingUsers.get(token);
+  if (!pending) {
+    pending = discordUserId(token).finally(() => pendingUsers.delete(token));
+    pendingUsers.set(token, pending);
+  }
+  return await pending === message.userId;
+}
+
+async function discordUserId(token: string) {
   try {
     const response = await fetch('https://discord.com/api/v10/users/@me', {
-      headers: { Authorization: `Bearer ${credential.token}` },
+      headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(5000),
     });
-    if (!response.ok) return false;
+    if (!response.ok) return undefined;
     const user = await response.json() as { id?: string } | null;
-    return message.userId === user?.id;
+    return user?.id;
   } catch {
-    return false;
+    return undefined;
   }
 }

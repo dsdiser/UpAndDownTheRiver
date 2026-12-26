@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createStore } from 'jotai/vanilla';
 import { applyHandMessage, applyHandSizeMessage } from '../../client/hooks/websocket-hand-state';
-import { playerHandAtom, playerHandSizesAtom } from '../../client/state/gameAtoms';
+import { currentTrickAtom, playerBetsAtom, playerHandAtom, playerHandSizesAtom } from '../../client/state/gameAtoms';
 import { applyRoomMessageAtom } from '../../client/state/room-message-atom';
 import { GameState } from '../../client/types/gameState';
 import { MessageType, type CardPlayedMessage, type GameStateSyncMessage } from '../../types/messages';
@@ -81,4 +81,19 @@ describe('hand updates from game messages', () => {
 
     expect(applyHandSizeMessage({ u1: 1, u2: 1 }, played)).toEqual({ u1: 0, u2: 1 });
   });
+});
+
+it('applies ordered bet and card deltas and replaces them on a full update', () => {
+  const store = createStore();
+  const bet = { ...base, type: MessageType.BetPlaced as const, bet: 1 };
+  store.set(applyRoomMessageAtom, bet);
+  store.set(applyRoomMessageAtom, { ...bet, userId: 'u2', bet: 0 });
+  expect(store.get(playerBetsAtom)).toEqual({ u1: 1, u2: 0 });
+  const play = { ...base, type: MessageType.CardPlayed as const, card: 'clubs_03',
+    remainingHandCount: 0, activePlayerId: 'u2' };
+  store.set(applyRoomMessageAtom, play);
+  store.set(applyRoomMessageAtom, { ...play, userId: 'u2', card: 'clubs_K' });
+  expect(store.get(currentTrickAtom).map(c => c.card)).toEqual(['clubs_03', 'clubs_K']);
+  store.set(applyRoomMessageAtom, { ...play, trick: [] });
+  expect(store.get(currentTrickAtom)).toEqual([]);
 });

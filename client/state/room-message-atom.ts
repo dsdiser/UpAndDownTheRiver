@@ -88,7 +88,9 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
     case MessageType.CardPlayed:
       const playedMessage = parsedMessage;
       set(trickResultAtom, null);
-      set(currentTrickAtom, playedMessage.trick);
+      set(currentTrickAtom, previous => playedMessage.trick ?? [...previous, {
+        userId: playedMessage.userId, card: playedMessage.card, timestamp: playedMessage.timestamp ?? Date.now(),
+      }]);
       set(playerHandSizesAtom, (prev) => applyHandSizeMessage(prev, playedMessage));
       if (playedMessage.activePlayerId !== null) {
         set(activePlayerIdAtom, playedMessage.activePlayerId);
@@ -110,7 +112,9 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
       break;
     case MessageType.BetPlaced:
       const betMessage = parsedMessage;
-      set(playerBetsAtom, betMessage.playerBets);
+      set(playerBetsAtom, previous => betMessage.playerBets ?? {
+        ...previous, [betMessage.userId]: betMessage.bet,
+      });
       // If all bets are placed, transition to playing phase
       if (betMessage.allBetsPlaced) {
         set(gameStateAtom, GameState.PlayingTricks);

@@ -18,7 +18,11 @@ it('requires the Discord account returned for the credential to match the seat',
   const discord = vi.fn(async () => Response.json({ id: userId }));
   vi.stubGlobal('fetch', discord);
   const credential = { kind: 'discord' as const, token: 'test-token' };
-  expect(await verifyPlayerIdentity({ ...join, userId, credential })).toBe(true);
+  expect(await Promise.all([
+    verifyPlayerIdentity({ ...join, userId, credential }),
+    verifyPlayerIdentity({ ...join, userId: '123456789012345679', credential }),
+  ])).toEqual([true, false]);
+  expect(discord).toHaveBeenCalledTimes(1);
   expect(discord).toHaveBeenCalledWith('https://discord.com/api/v10/users/@me', expect.objectContaining({
     headers: { Authorization: 'Bearer test-token' },
   }));

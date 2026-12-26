@@ -39,6 +39,7 @@ export interface JoinMessage extends BaseMessage {
   type: MessageType.Join;
   avatar?: string | null;
   credential?: JoinCredential;
+  deltas?: boolean;
   roomMembers?: string[];
 }
 
@@ -111,7 +112,7 @@ export interface GameStateSyncMessage extends BaseMessage {
 export interface BetPlacedMessage extends BaseMessage {
   type: MessageType.BetPlaced;
   bet: number;
-  playerBets: Record<string, number | null>;
+  playerBets?: Record<string, number | null>;
   allBetsPlaced?: boolean;
 }
 
@@ -130,7 +131,7 @@ export interface CardPlayedMessage extends BaseMessage {
   type: MessageType.CardPlayed;
   card: CardFace;
   activePlayerId: string | null;
-  trick: PlayedCard[];
+  trick?: PlayedCard[];
   remainingHandCount: number;
 }
 

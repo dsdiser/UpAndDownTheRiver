@@ -4,6 +4,8 @@ import type { CardFace, PlayedCard, RoundScoreRecord } from '../../types/message
 import { maxHandSizeForPlayers, maxRoundsForPlayers } from '../../types/game-limits';
 import { dealCardsFromPile, shuffleDeck } from './cards';
 
+const cardDeck = allPlayingCards.map(card => card.face);
+
 export type RoomGameState = {
   phase: GameState;
   roundNumber: number;
@@ -12,9 +14,9 @@ export type RoomGameState = {
   roundDirection: 'up' | 'down';
   maxHandSize: number;
   trumpCard: CardFace | null;
-  sortedDeck: CardFace[];
-  shuffledDeck: CardFace[];
-  drawPile: CardFace[];
+  // Deal diagnostics are available in memory only. Every new round uses a fresh deck.
+  shuffledDeck?: CardFace[];
+  drawPile?: CardFace[];
   playerHands: Record<string, CardFace[]>;
   playedCards: PlayedCard[];
   currentTrick: PlayedCard[];
@@ -32,7 +34,6 @@ export function buildInitialGameState(
   members: Array<{ id: string; avatar?: string }>,
   requestedRoundCount?: number
 ): RoomGameState {
-  const cardDeck = allPlayingCards.map((card) => card.face);
   const shuffledDeck = shuffleDeck(cardDeck);
   const turnOrder = members.map((member) => member.id);
   const roundCount = requestedRoundCount === undefined
@@ -60,7 +61,6 @@ export function buildInitialGameState(
     roundDirection: 'up',
     maxHandSize,
     trumpCard,
-    sortedDeck: cardDeck,
     shuffledDeck,
     drawPile,
     playerHands,
@@ -121,7 +121,7 @@ export function dealCardsForRound(
 
   const maxHandSize = Math.min(
     gameState.maxHandSize,
-    maxHandSizeForPlayers(updatedTurnOrder.length, gameState.sortedDeck.length)
+    maxHandSizeForPlayers(updatedTurnOrder.length, cardDeck.length)
   );
   if (gameState.roundCount !== undefined) {
     // Even-length games play the peak hand size twice.
@@ -148,7 +148,7 @@ export function dealCardsForRound(
   if (newHandSize < 1) return null;
   newHandSize = Math.min(newHandSize, maxHandSize);
 
-  const shuffledDeck = shuffleDeck(gameState.sortedDeck);
+  const shuffledDeck = shuffleDeck(cardDeck);
 
   const {
     playerHands: newPlayerHands,

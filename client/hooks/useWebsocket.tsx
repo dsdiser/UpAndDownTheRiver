@@ -41,6 +41,7 @@ export function useWebsocket(roomId: string) {
 
       const outgoingMessage = { ...message } as OutgoingMessage;
       if (outgoingMessage.type === MessageType.Join) {
+        outgoingMessage.deltas = true;
         outgoingMessage.avatar = user.avatar ?? undefined;
         outgoingMessage.credential = credential;
       }

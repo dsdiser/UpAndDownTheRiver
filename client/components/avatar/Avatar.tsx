@@ -10,6 +10,26 @@ interface AvatarProps {
   isSpeaking?: boolean; // Whether the user is currently speaking
 }
 
+// StrictMode and quick lobby remounts can request the same profile twice.
+let profile: { userId: string; guildId: string; until: number; avatar: Promise<string | null> } | undefined;
+
+function guildAvatar(userId: string, guildId: string, token: string) {
+  if (profile?.userId === userId && profile.guildId === guildId && profile.until > Date.now()) {
+    return profile.avatar;
+  }
+  const avatar = fetch(`https://discord.com/api/users/@me/guilds/${guildId}/member`, {
+    headers: { Authorization: `Bearer ${token}` },
+  }).then(async response => {
+    if (!response.ok) throw new Error('Guild profile unavailable');
+    return (await response.json()).avatar ?? null;
+  }).catch(() => {
+    if (profile?.avatar === avatar) profile = undefined;
+    return null;
+  });
+  profile = { userId, guildId, until: Date.now() + 60_000, avatar };
+  return avatar;
+}
+
 /**
  * Avatar component to display user's avatar image.
  */
@@ -22,12 +42,6 @@ export const Avatar: React.FC<AvatarProps> = ({
 }) => {
   const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null);
   const controls = useAnimation();
-
-  // useEffect(() => {
-  //   if (startFlip && activeFlipperUserId === userId) {
-  //     controls.start({ translateY: [10, 0], transition: transition });
-  //   }
-  // }, [startFlip, activeFlipperUserId, controls]);
 
   const setDefaultAvatar = useCallback(() => {
     let avatarSrc = '';
@@ -47,29 +61,14 @@ export const Avatar: React.FC<AvatarProps> = ({
       return;
     }
 
-    fetch(`https://discord.com/api/users/@me/guilds/${guildId}/member`, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-    })
-      .then((response) => {
-        return response.json();
-      })
-      .then((guildsMembersRead) => {
-        if (guildsMembersRead?.avatar) {
-          const avatarSrc = `https://cdn.discordapp.com/guilds/${guildId}/users/${userId}/avatars/${guildsMembersRead.avatar}.png?size=256`;
-          setAvatarUrl(avatarSrc);
-        } else {
-          setDefaultAvatar();
-        }
-      })
-      .catch((_error) => {
-        // fallback to default avatars
-        setDefaultAvatar();
-      });
-  }, [guildId, accessToken, avatar, userId]);
+    let active = true;
+    void guildAvatar(userId, guildId, accessToken).then(hash => {
+      if (!active) return;
+      if (hash) setAvatarUrl(`https://cdn.discordapp.com/guilds/${guildId}/users/${userId}/avatars/${hash}.png?size=256`);
+      else setDefaultAvatar();
+    });
+    return () => { active = false; };
+  }, [guildId, accessToken, setDefaultAvatar, userId]);
 
   if (!avatarUrl) {
     return null;
