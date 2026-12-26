@@ -1,32 +1,7 @@
-.seatsContainer {
-  width: 100%;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  flex: 1;
-}
-
-.seatsGrid {
-  width: 100%;
-  display: flex;
-  justify-content: center;
-  gap: 16px;
-  padding: 24px;
-}
-
-.center {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 190px;
-  padding: 8px 20px;
-}
-
 .raft {
   position: relative;
-  width: min(360px, 82vw);
-  height: 178px;
+  width: 100%;
+  min-height: 178px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -37,6 +12,7 @@
 .raftPlanks {
   position: absolute;
   inset: 9px 0;
+  z-index: -1;
   display: flex;
   gap: 5px;
   padding: 11px 17px;
@@ -85,148 +61,126 @@
 .raftCrossbar { top: 12px; }
 .raftCrossbarBottom { bottom: 12px; }
 
-.lastPlayedCard {
-  position: relative;
-  z-index: 3;
-  display: block;
-  height: 110px;
-  max-width: 76px;
-  object-fit: contain;
-  transform: rotate(-2deg);
-  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.52));
-}
-
-.raftBetControls {
-  position: relative;
-  z-index: 3;
-}
-
-/* Seat card styling */
-.seat {
+.seatsContainer {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 12px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
-  transition: all 0.2s ease;
+  width: min(100%, 1050px);
+  flex: 1 0 auto;
+  gap: 12px;
 }
-
-.avatarContainer {
+.seatsGrid {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+.seat {
+  box-sizing: border-box;
+  flex: 0 0 min(120px, (100% - 56px) / 8);
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 64px;
-  height: 64px;
+  border-radius: 13px;
+  border: 1px solid #54788787;
+  background: #051923e8;
+  padding: 8px 2px;
+  font-size: 15px;
+  line-height: 1.35;
 }
-
-.playerInfo {
+.avatar > div { width: 36px; height: 36px; }
+.seat span { font: 12px/1.45 system-ui, sans-serif; color: #bbe0ea; }
+.seat strong { font-size: 13px; color: #ffcf90; }
+.seat[data-active=true] {
+  border-color: #66f1cf;
+  background: #10403e;
+  box-shadow: inset 0 -3px #66f1cf;
+}
+.seat[data-winner=true] {
+  border-color: #ffda80;
+  color: #ffe294;
+  background: #43351d;
+  box-shadow: inset 0 -3px #ffda80;
+}
+.notice {
+  background: #071b29ed;
+  padding: 6px 12px;
+  border-radius: 10px;
+  font: 13px/1.4 system-ui, sans-serif;
+  max-width: 510px;
+}
+.notice button { margin-left: 8px; }
+.center {
+  width: min(100%, 620px);
+  margin: auto;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+}
+.status {
   display: flex;
-  flex-direction: column;
+  justify-content: space-between;
   align-items: center;
-  gap: 4px;
-  text-align: center;
-}
-
-.playerName {
-  font-size: 14px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.95);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.stats {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.65);
-}
-
-.stat {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Betting input styles */
-.bettingSeat {
-  background: linear-gradient(135deg, rgba(102, 126, 234, 0.1), rgba(240, 46, 170, 0.06));
-  border: 2px solid rgba(102, 126, 234, 0.4);
-}
-
-.bettingInput {
-  display: flex;
-  flex-direction: column;
+  text-align: left;
+  width: min(100%, 400px);
+  padding: 8px 14px;
+  box-sizing: border-box;
+  background: #061b28ee;
+  border: 1px solid #365763;
+  border-radius: 14px;
   gap: 8px;
-  width: 100%;
-  align-items: center;
 }
-
-.bettingPrompt {
-  font-size: 12px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.8);
-  letter-spacing: 0.5px;
+.status span { color: #91d8cf; font: bold 11px system-ui, sans-serif; text-transform: uppercase; letter-spacing: .08em; }
+.status h2 { margin: 2px 0 0; font-size: clamp(16px, 4vw, 21px); line-height: 1.15; }
+.trump { display: flex; align-items: center; gap: 10px; text-align: right; }
+.trump b { display: block; text-transform: capitalize; }
+.trump img { width: 40px; }
+.trump img, .trick img { image-rendering: pixelated; display: block; border-radius: 4px; }
+.raft { max-width: 406px; }
+.raft[data-large=true] { max-width: 620px; }
+.trick {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  width: calc(100% - 64px);
+  padding: 38px 0;
 }
-
-.betNumberInput {
-  width: 80px;
-  padding: 8px;
-  border: 2px solid rgba(102, 126, 234, 0.5);
+.trick figure { margin: 0; width: min(64px, (100% - 18px) / 4); }
+@media (min-width: 596px) { .raft[data-large=true] figure { width: min(64px, (100% - 42px) / 8); } }
+.trick img { width: 100%; box-shadow: 0 4px 7px #0006; }
+.trick figcaption, .empty, .hint {
+  background: #041723e8;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.1);
-  color: rgba(255, 255, 255, 0.95);
-  font-size: 16px;
-  font-weight: 600;
-  text-align: center;
-  transition: all 0.2s ease;
+  line-height: 1.55;
+  font-size: 13px;
 }
-
-.betNumberInput:focus {
-  outline: none;
-  border-color: rgba(102, 126, 234, 0.8);
-  background: rgba(255, 255, 255, 0.15);
-  box-shadow: 0 0 12px rgba(102, 126, 234, 0.3);
+.trick figcaption { margin-top: 5px; white-space: nowrap; }
+.trick [data-winner=true] img { outline: 3px solid #ffda80; box-shadow: 0 0 16px #ffda80; }
+.trick [data-winner=true] figcaption { color: #251807; background: #ffda80; }
+.hint, .empty { padding: 3px 12px; font-size: 15px; }
+.hint:empty { display: none; }
+@media (max-width: 850px) {
+  .seat { flex-basis: min(112px, (100% - 24px) / 4); font-size: 14px; padding: 5px 0; }
+  .seat span { font-size: clamp(9px, 2.8vw, 12px); }
+  .avatar > div { width: 26px; height: 26px; }
 }
-
-.betNumberInput::placeholder {
-  color: rgba(255, 255, 255, 0.4);
+@media (max-width: 595px) {
+  .trick figure { width: min(56px, (100% - 18px) / 4); }
+  .trick figcaption { font-size: clamp(10px, 3vw, 12px); }
 }
-
-.submitBetButton {
-  padding: 6px 16px;
-  border: none;
-  border-radius: 6px;
-  background: rgba(102, 126, 234, 0.9);
-  color: rgba(255, 255, 255, 0.95);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.submitBetButton:hover:not(:disabled) {
-  background: rgba(102, 126, 234, 1);
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
-}
-
-.submitBetButton:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.submitBetButton.submittedBetButton,
-.submitBetButton.submittedBetButton:disabled {
-  background: rgba(62, 145, 99, 0.9);
-  color: #fff;
-  opacity: 0.5;
-  cursor: default;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+@media (max-height: 700px) {
+  .avatar { display: none; }
+  .seatsContainer { gap: 6px; }
+  .seat { padding: 3px 0; }
+  .seat span:last-child { display: none; }
+  .trump img { width: 28px; }
+  .status { padding: 3px 12px; }
+  .raft { min-height: 124px; }
+  .trick { padding: 26px 0; }
+  .trick figure { max-width: 44px; }
+  .trick figcaption { font-size: 10px; }
+  .center { gap: 0; }
 }

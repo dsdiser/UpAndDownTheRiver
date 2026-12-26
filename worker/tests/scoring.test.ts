@@ -34,7 +34,7 @@ describe('trick resolution and legality', () => {
 
 describe('round scoring and starter rotation', () => {
   it('adds trick points and the exact-bet bonus to the running score', () => {
-    const game = buildInitialGameState('r1', 4, [{ id: 'u1' }, { id: 'u2' }]);
+    const game = buildInitialGameState([{ id: 'u1' }, { id: 'u2' }]);
     game.playerBets = { u1: 2, u2: 1 };
     game.roundTricksWon = { u1: 2, u2: 0 };
     game.scores = { u1: 4, u2: 7 };
@@ -55,14 +55,14 @@ describe('round scoring and starter rotation', () => {
   });
 
   it('awards the exact-bet bonus for correctly predicting zero tricks', () => {
-    const game = buildInitialGameState('r1', 5, [{ id: 'u1' }]);
+    const game = buildInitialGameState([{ id: 'u1' }]);
     game.playerBets = { u1: 0 };
     game.roundTricksWon = { u1: 0 };
     expect(applyRoundScore(game).playerScores.u1.roundPoints).toBe(10);
   });
 
   it('retains each round breakdown and cumulative totals across several rounds', () => {
-    let game = buildInitialGameState('r1', 8, [{ id: 'u1' }, { id: 'u2' }]);
+    let game = buildInitialGameState([{ id: 'u1' }, { id: 'u2' }]);
     game.playerBets = { u1: 1, u2: 0 };
     game.roundTricksWon = { u1: 1, u2: 0 };
     applyRoundScore(game);
@@ -80,7 +80,7 @@ describe('round scoring and starter rotation', () => {
   });
 
   it('rotates the first player one seat each round', () => {
-    let game = buildInitialGameState('r1', 9, [{ id: 'u1' }, { id: 'u2' }, { id: 'u3' }]);
+    let game = buildInitialGameState([{ id: 'u1' }, { id: 'u2' }, { id: 'u3' }]);
     expect(game.roundStartingPlayerId).toBe('u1');
     game = dealCardsForRound(game)!;
     expect(game.roundStartingPlayerId).toBe('u2');
@@ -91,7 +91,7 @@ describe('round scoring and starter rotation', () => {
 
   it('deals a full trip up and down the river without depleting the deck', () => {
     const members = Array.from({ length: 8 }, (_, index) => ({ id: `u${index}` }));
-    let game = buildInitialGameState('r1', 42, members);
+    let game = buildInitialGameState(members);
     const expectedHandSizes = [1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1];
 
     for (const [index, expectedSize] of expectedHandSizes.entries()) {
@@ -115,7 +115,7 @@ describe('round scoring and starter rotation', () => {
 
   it('adds late joiners to the next deal and carries forward existing scores', () => {
     const members = [{ id: 'u1' }, { id: 'u2' }];
-    const game = buildInitialGameState('r1', 42, members);
+    const game = buildInitialGameState(members);
     game.scores.u1 = 11;
     expect(game.playerHands).not.toHaveProperty('u3');
 
@@ -214,7 +214,7 @@ describe('RoomDO scoring flow', () => {
     const u2 = new MockWS();
     room.connections.addMemberToRoom('r1', { userId: 'u1', ws: u1 as any });
     room.connections.addMemberToRoom('r1', { userId: 'u2', ws: u2 as any });
-    const game = buildInitialGameState('r1', 10, [{ id: 'u1' }, { id: 'u2' }]);
+    const game = buildInitialGameState([{ id: 'u1' }, { id: 'u2' }]);
     await room.games.saveRoomGameState('r1', game);
     await room.webSocketMessage(u1 as any, JSON.stringify({
       type: 'bet:placed', roomId: 'r1', userId: 'u2', bet: 0, id: 'spoof',
@@ -237,7 +237,7 @@ describe('RoomDO scoring flow', () => {
     const u2 = new MockWS();
     room.connections.addMemberToRoom('r1', { userId: 'u1', ws: u1 as any });
     room.connections.addMemberToRoom('r1', { userId: 'u2', ws: u2 as any });
-    const game = buildInitialGameState('r1', 10, [{ id: 'u1' }, { id: 'u2' }]);
+    const game = buildInitialGameState([{ id: 'u1' }, { id: 'u2' }]);
     await room.games.saveRoomGameState('r1', game);
 
     const bet = (ws: MockWS, userId: string, value: number) => room.webSocketMessage(ws as any, JSON.stringify({
@@ -261,7 +261,7 @@ describe('RoomDO scoring flow', () => {
     room.connections.addMemberToRoom('r1', { userId: 'u1', ws: u1 as any });
     room.connections.addMemberToRoom('r1', { userId: 'u2', ws: u2 as any });
 
-    const game = buildInitialGameState('r1', 11, [{ id: 'u1' }, { id: 'u2' }]);
+    const game = buildInitialGameState([{ id: 'u1' }, { id: 'u2' }]);
     Object.assign(game, {
       phase: GameState.PlayingTricks,
       handSize: 1,
@@ -298,7 +298,7 @@ describe('RoomDO scoring flow', () => {
     const u2 = new MockWS();
     room.connections.addMemberToRoom('r1', { userId: 'u1', ws: u1 as any });
     room.connections.addMemberToRoom('r1', { userId: 'u2', ws: u2 as any });
-    const game = buildInitialGameState('r1', 12, [{ id: 'u1' }, { id: 'u2' }]);
+    const game = buildInitialGameState([{ id: 'u1' }, { id: 'u2' }]);
     Object.assign(game, {
       phase: GameState.PlayingTricks,
       handSize: 2,

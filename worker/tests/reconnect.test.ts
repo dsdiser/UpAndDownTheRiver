@@ -79,7 +79,7 @@ describe('room reconnect grace period', () => {
     const replacement = new Socket();
     await join(room, replacement, 'r1', returning.id, returning.secret);
     expect(replacement.sent.find(({ type }) => type === 'game:state:sync').playerHand).toHaveLength(1);
-    expect(state.storage.getAlarm()).toBeNull();
+    expect(state.storage.getAlarm()).toBe(Date.now() + 60_000);
   });
 
   it('restores the same hand and round after the last player reconnects', async () => {
@@ -87,7 +87,7 @@ describe('room reconnect grace period', () => {
     const room = new RoomDO(state as any, {});
     const first = new Socket();
     await join(room, first, 'r1', user1);
-    const game = buildInitialGameState('r1', 3, [{ id: user1 }]);
+    const game = buildInitialGameState([{ id: user1 }]);
     await state.storage.put(gameStateKey('r1'), game);
     const disconnecting = room.removeSocketFromAllRooms(first);
     const next = new Socket();
@@ -104,7 +104,7 @@ describe('room reconnect grace period', () => {
     const room = new RoomDO(state as any, {});
     const first = new Socket();
     await join(room, first, 'r1', user1);
-    await state.storage.put(gameStateKey('r1'), buildInitialGameState('r1', 1, [{ id: user1 }]));
+    await state.storage.put(gameStateKey('r1'), buildInitialGameState([{ id: user1 }]));
     await room.removeSocketFromAllRooms(first);
     vi.advanceTimersByTime(300001);
     await room.alarm();
@@ -116,7 +116,7 @@ describe('room reconnect grace period', () => {
     const firstRoom = new RoomDO(state as any, {});
     const first = new Socket();
     await join(firstRoom, first, 'r1', user1);
-    const game = buildInitialGameState('r1', 7, [{ id: user1 }]);
+    const game = buildInitialGameState([{ id: user1 }]);
     await state.storage.put(gameStateKey('r1'), game);
     await firstRoom.removeSocketFromAllRooms(first);
     const restarted = new RoomDO(state as any, {});
@@ -133,8 +133,8 @@ describe('room reconnect grace period', () => {
     const second = new Socket();
     await join(room, first, 'r1', user1);
     await join(room, second, 'r2', user2);
-    await state.storage.put(gameStateKey('r1'), buildInitialGameState('r1', 1, [{ id: user1 }]));
-    await state.storage.put(gameStateKey('r2'), buildInitialGameState('r2', 2, [{ id: user2 }]));
+    await state.storage.put(gameStateKey('r1'), buildInitialGameState([{ id: user1 }]));
+    await state.storage.put(gameStateKey('r2'), buildInitialGameState([{ id: user2 }]));
     await room.removeSocketFromAllRooms(first);
     const firstDeadline = Date.now() + 300000;
     vi.advanceTimersByTime(10000);
@@ -152,7 +152,7 @@ describe('room reconnect grace period', () => {
     const room = new RoomDO(state as any, {});
     const first = new Socket();
     await join(room, first, 'r1', user1);
-    await state.storage.put(gameStateKey('r1'), buildInitialGameState('r1', 1, [{ id: user1 }]));
+    await state.storage.put(gameStateKey('r1'), buildInitialGameState([{ id: user1 }]));
     await room.removeSocketFromAllRooms(first);
     vi.advanceTimersByTime(300001);
     const next = new Socket();
@@ -167,14 +167,67 @@ describe('room reconnect grace period', () => {
     const second = new Socket();
     await join(room, first, 'r1', user1);
     await join(room, second, 'r1', user2);
-    const game = buildInitialGameState('r1', 4, [{ id: user1 }, { id: user2 }]);
+    const game = buildInitialGameState([{ id: user1 }, { id: user2 }]);
     await state.storage.put(gameStateKey('r1'), game);
     await room.removeSocketFromAllRooms(first);
-    expect(state.storage.getAlarm()).toBeNull();
+    expect(state.storage.getAlarm()).toBe(Date.now() + 60_000);
     expect((await room.games.getRoomGameState('r1'))?.turnOrder).toEqual([user1, user2]);
     const reconnected = new Socket();
     await join(room, reconnected, 'r1', user1);
     expect(reconnected.sent.find((message) => message.type === 'game:state:sync').playerHand)
       .toEqual(game.playerHands[user1]);
   });
+});
+
+it('accepts a null avatar and never sends the shuffle or another hand', async () => {
+  const room = new RoomDO(makeState() as any, {});
+  const first = new Socket();
+  await room.webSocketMessage(first as any, JSON.stringify({
+    type: 'join', id: 'join', roomId: 'r1', userId: user1, avatar: null,
+    credential: { kind: 'guest', secret: secret1 },
+  }));
+  expect(first.sent.at(-1).type).toBe('room:joined');
+  await join(room, new Socket(), 'r1', user2);
+  await room.webSocketMessage(first as any, JSON.stringify({
+    type: 'game:start', id: 'start', roomId: 'r1', userId: user1,
+  }));
+  expect(first.sent.find(m => m.type === 'game:state:sync').playerHand).toHaveLength(1);
+  for (const message of first.sent) {
+    for (const key of ['seed', 'playerHands', 'drawPile', 'shuffledDeck']) {
+      expect(message).not.toHaveProperty(key);
+    }
+  }
+});
+
+it('covers an offline seat after hibernation and omits it on the next deal', async () => {
+  vi.useFakeTimers();
+  try {
+    const first = new Socket();
+    const second = new Socket();
+    const state = makeState([second]);
+    let room = new RoomDO(state as any, {});
+    await join(room, first, 'r1', user1);
+    await join(room, second, 'r1', user2);
+    const game = buildInitialGameState([{ id: user1 }, { id: user2 }], 5);
+    await room.games.saveRoomGameState('r1', game);
+    await room.removeSocketFromAllRooms(first as any);
+    vi.advanceTimersByTime(59_999);
+    await room.alarm();
+    expect(game.playerBets[user1]).toBeNull();
+    room = new RoomDO(state as any, {});
+    vi.advanceTimersByTime(1);
+    await room.alarm();
+    const restored = (await room.games.getRoomGameState('r1'))!;
+    expect(restored.playerBets[user1]).toBe(0);
+    const send = (message: object) => room.webSocketMessage(second as any, JSON.stringify({
+      roomId: 'r1', id: 'move', userId: user2, ...message,
+    }));
+    await send({ type: 'bet:placed', bet: 0 });
+    expect(restored.currentTrick[0].userId).toBe(user1);
+    await send({ type: 'card:play:request', card: restored.playerHands[user2][0] });
+    expect(await room.games.getRoomGameState('r1')).toMatchObject({ roundNumber: 2, turnOrder: [user2] });
+    expect(state.storage.getAlarm()).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

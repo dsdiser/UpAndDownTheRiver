@@ -218,7 +218,7 @@ export const Hand: React.FC = () => {
       const maxRotation = 10; // Maximum rotation in degrees
       const maxOffset = 10; // Maximum horizontal shift
       // Calculate effect strength based on distance
-      const effectStrength = Math.abs(distance) * 0.4; // increase effect for farther cards
+      const effectStrength = Math.min(Math.abs(distance) * 0.2, 0.6); // increase effect for farther cards
       // Direction: left cards rotate/shift left, right cards rotate/shift right
       const direction = distance < 0 ? -1 : 1;
       // Rotation increases with distance from hovered card
@@ -228,7 +228,7 @@ export const Hand: React.FC = () => {
 
       return {
         x: direction * offset,
-        y: 40 * effectStrength, // Slight vertical lift for nearby cards
+        y: 8 * effectStrength, // Slight vertical lift for nearby cards
         rotate: rotation,
       };
     },
@@ -239,14 +239,7 @@ export const Hand: React.FC = () => {
     <div
       ref={ref}
       className={styles.handContainer}
-      style={
-        {
-          '--card-margin': `${Math.min(-20, -40 + (cardStatuses.length - 8) * 2)}px`,
-          '--card-margin-tablet': `${Math.min(-18, -35 + (cardStatuses.length - 8) * 2)}px`,
-          '--card-margin-mobile': `${Math.min(-12, -30 + (cardStatuses.length - 8) * 2)}px`,
-          '--card-margin-small-height': `${Math.min(-10, -28 + (cardStatuses.length - 8) * 2)}px`,
-        } as any
-      }
+      style={{ '--gaps': Math.max(1, cardStatuses.length - 1) } as React.CSSProperties}
     >
       {cardStatuses.map(({ card, canPlay, reason }, index) => (
         <Card

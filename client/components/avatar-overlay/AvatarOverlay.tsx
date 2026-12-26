@@ -1,4 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { useAtomValue } from 'jotai';
+import { userAtom } from '../../state/userAtoms';
 import styles from './AvatarOverlay.module.css';
 import { Avatar } from '../avatar/Avatar';
 import { DiscordSDK, Events } from '@discord/embedded-app-sdk';
@@ -44,6 +46,7 @@ const useScreenSize = () => {
 //  Renders a fixed footer across the bottom of the screen with evenly spaced avatars.
 export const AvatarOverlay: React.FC<AvatarOverlayProps> = ({ users, accessToken, discordSdk }) => {
   const screenWidth = useScreenSize();
+  const currentUser = useAtomValue(userAtom);
 
   // Determine max avatars based on screen size
   const maxVisibleAvatars = useMemo(() => {
@@ -101,7 +104,7 @@ export const AvatarOverlay: React.FC<AvatarOverlayProps> = ({ users, accessToken
           <Avatar
             key={u.id}
             guildId={guildId}
-            accessToken={accessToken}
+            accessToken={u.id === currentUser?.id ? accessToken : undefined}
             avatar={u.avatar}
             userId={u.id}
             isSpeaking={speakingUsers.has(u.id)}

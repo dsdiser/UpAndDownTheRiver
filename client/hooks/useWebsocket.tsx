@@ -41,7 +41,7 @@ export function useWebsocket(roomId: string) {
 
       const outgoingMessage = { ...message } as OutgoingMessage;
       if (outgoingMessage.type === MessageType.Join) {
-        outgoingMessage.avatar = user.avatar;
+        outgoingMessage.avatar = user.avatar ?? undefined;
         outgoingMessage.credential = credential;
       }
       outgoingMessage.id = createMessageId();
@@ -57,11 +57,16 @@ export function useWebsocket(roomId: string) {
   useEffect(() => {
     if (!user || !credential) return;
     setConnectionError(undefined);
+    let timeout: number | undefined;
     const stop = reconnectSocket(
       () => {
         const client = hc<appType>(websocketUrl);
         const socket: WebSocket = (client.ws.initiate as any).$ws(0);
-        setConnectionStatus(socket.readyState);
+        setConnectionStatus(WebSocket.CONNECTING);
+        timeout = window.setTimeout(() => {
+          setConnectionError('Joining took too long. Retrying…');
+          socket.close(4000, 'Join timed out');
+        }, 15000);
         return socket;
       },
       (socket) => {
@@ -73,23 +78,29 @@ export function useWebsocket(roomId: string) {
           const message = JSON.parse(event.data) as IncomingMessage;
           if (!message || typeof message.type !== 'string') return;
           store.set(applyRoomMessageAtom, message);
-          if (message.type === MessageType.Joined) setConnectionStatus(WebSocket.OPEN);
+          if (message.type === MessageType.Joined) {
+            window.clearTimeout(timeout);
+            setConnectionError(undefined);
+            setConnectionStatus(WebSocket.OPEN);
+          }
         } catch (error) {
           console.warn('Failed to handle websocket message', error);
         }
       },
       (event) => {
+        window.clearTimeout(timeout);
         wsRef.current = null;
         setConnectionStatus(WebSocket.CLOSED);
         if (event?.code === ROOM_FULL_CLOSE_CODE) {
-          setConnectionError(`Room is full (${MAX_PLAYERS} players). Reload to try again.`);
+          setConnectionError(`All ${MAX_PLAYERS} seats are taken.`);
         } else if (event?.code === 4001 || event?.code === 4003) {
-          setConnectionError(event.code === 4001 ? 'This seat is open in another connection.' : 'Your identity could not be verified. Reload to sign in again.');
+          setConnectionError(event.code === 4001 ? 'This seat is open in another connection.' : 'Your identity could not be verified.');
         }
       }
     );
     return () => {
       wsRef.current = null;
+      window.clearTimeout(timeout);
       stop();
     };
   }, [credential, send, store, user]);

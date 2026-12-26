@@ -1,43 +1,18 @@
 .handContainer {
   margin-top: auto;
   display: flex;
-  flex-direction: row;
   justify-content: center;
   z-index: 50;
+  padding-top: 14px;
+  --card-width: clamp(58px, min(16vw, 16vh), 150px);
+}
+
+.handContainer > div {
+  box-sizing: border-box;
+  width: var(--card-width);
+  height: calc(var(--card-width) * 1.4);
 }
 
 .handContainer > * + * {
-  margin-left: var(--card-margin, -40px);
-}
-
-/* Progressive adjustments for smaller screens */
-@media (max-width: 768px) {
-  .handContainer {
-    bottom: -15px;
-  }
-
-  .handContainer > * + * {
-    margin-left: var(--card-margin-tablet, -35px);
-  }
-}
-
-@media (max-width: 480px) {
-  .handContainer {
-    bottom: -8px;
-  }
-
-  .handContainer > * + * {
-    margin-left: var(--card-margin-mobile, -30px);
-  }
-}
-
-/* Very small screens or landscape with limited height */
-@media (max-height: 600px) {
-  .handContainer {
-    bottom: -5px;
-  }
-
-  .handContainer > * + * {
-    margin-left: var(--card-margin-small-height, -28px);
-  }
+  margin-left: min(-5px, (93vw - var(--card-width)) / var(--gaps) - var(--card-width));
 }

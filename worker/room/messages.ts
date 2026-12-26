@@ -26,7 +26,7 @@ export function isJoinMessage(value: unknown): value is JoinMessage {
     isString(value.userId) &&
     isString(value.roomId) &&
     isString(value.id) &&
-    (value.avatar === undefined || isString(value.avatar))
+    (value.avatar == null || isString(value.avatar))
   );
 }
 

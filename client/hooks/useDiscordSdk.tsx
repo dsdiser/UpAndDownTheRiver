@@ -44,7 +44,7 @@ const getRoomIdFromUrl = () => {
   if (roomParam && (!/^[a-zA-Z0-9]+$/.test(roomParam) || roomParam.length > 4)) {
     roomParam = '';
   }
-  return roomParam || '';
+  return roomParam?.toUpperCase() || '';
 };
 
 const getRoomInstance = () => {
@@ -112,33 +112,21 @@ export const DiscordContextProvider: React.FC<ProviderProps> = ({
     return () => { mounted = false; };
   }, [authenticateWithDiscord, setJoinCredential, setUser]);
 
-  if (!sdkRef.current && clientId && status != Status.Error && authenticateWithDiscord) {
-    try {
-      sdkRef.current = new DiscordSDK(clientId);
-    } catch (err) {
-      console.error('Failed to initialize Discord SDK', err);
-      setError(err instanceof Error ? err : new Error(String(err)));
-      setStatus(Status.Error);
-    }
-  }
-
   useEffect(() => {
+    if (!authenticateWithDiscord) return;
     let mounted = true;
+    const timer = window.setTimeout(() => {
+      mounted = false;
+      setError(new Error('Discord sign-in timed out'));
+      setStatus(Status.Error);
+    }, 30000);
 
     async function init() {
-      if (!sdkRef.current) {
-        return;
-      }
-
       try {
-        setStatus(Status.Idle);
+        if (!clientId) throw new Error('Discord is unavailable');
+        sdkRef.current ??= new DiscordSDK(clientId);
         await sdkRef.current.ready();
         if (!mounted) return;
-        setStatus(Status.Ready);
-
-        if (!authenticateWithDiscord) return;
-
-        setStatus(Status.Authenticating);
 
         // Request an authorization code from the Discord client
         const { code } = await sdkRef.current.commands.authorize({
@@ -188,12 +176,13 @@ export const DiscordContextProvider: React.FC<ProviderProps> = ({
       }
     }
 
-    init();
+    void init().finally(() => window.clearTimeout(timer));
 
     return () => {
       mounted = false;
+      window.clearTimeout(timer);
     };
-  }, [authenticateWithDiscord, setJoinCredential, setUser]);
+  }, [authenticateWithDiscord, clientId, setJoinCredential, setUser]);
 
   const value: DiscordContextValue = {
     discordSdk: sdkRef.current,
@@ -202,7 +191,7 @@ export const DiscordContextProvider: React.FC<ProviderProps> = ({
     auth,
     status,
     error,
-    instanceId: sdkRef.current?.instanceId || getRoomInstance(),
+    instanceId: authenticateWithDiscord ? sdkRef.current?.instanceId ?? '' : getRoomInstance(),
   };
 
   if (status === Status.Authenticating && loadingScreen) {

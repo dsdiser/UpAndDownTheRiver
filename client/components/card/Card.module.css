@@ -52,8 +52,8 @@
 /* Disabled state - card can't be played */
 .cardContainer.disabled {
   cursor: not-allowed;
-  opacity: 0.5;
-  filter: brightness(50%);
+  opacity: 0.94;
+  filter: brightness(90%);
 }
 
 .cardImage {

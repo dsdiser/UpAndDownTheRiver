@@ -29,8 +29,7 @@ const Scoreboard: React.FC<ScoreboardProps> = ({ buttonClassName }) => {
 
   const playerName = (id: string, index: number) => {
     if (id === user?.id) return 'You';
-    const memberIndex = members.findIndex((member) => member.id === id);
-    return `Player ${memberIndex >= 0 ? memberIndex + 1 : index + 1}`;
+    return `Player ${index + 1}`;
   };
   const historyByRound = new Map(history.map((round) => [round.roundNumber, round.playerScores]));
   const roundCount = gameRound

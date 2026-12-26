@@ -37,19 +37,19 @@ export type JoinCredential = { kind: 'guest'; secret: string } | { kind: 'discor
 
 export interface JoinMessage extends BaseMessage {
   type: MessageType.Join;
-  avatar?: string;
+  avatar?: string | null;
   credential?: JoinCredential;
   roomMembers?: string[];
 }
 
 export interface GameStartMessage extends BaseMessage {
   type: MessageType.GameStart;
-  seed: number;
 }
 
 export interface PresenceMessage extends BaseMessage {
   type: MessageType.Presence;
   members: Array<RemoteMember>;
+  reconnectUntil?: Record<string, number>;
   roundCount: number;
 }
 
@@ -62,7 +62,6 @@ export interface GameEndMessage extends BaseMessage {
   type: MessageType.GameEnd;
   payload: {
     result: string;
-    seed?: number;
   };
 }
 

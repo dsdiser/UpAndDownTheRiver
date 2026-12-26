@@ -42,7 +42,7 @@ export const Avatar: React.FC<AvatarProps> = ({
   }, [userId, avatar]);
 
   useEffect(() => {
-    if (!accessToken) {
+    if (!accessToken || !guildId) {
       setDefaultAvatar();
       return;
     }

@@ -1,57 +1,89 @@
-import React, { useContext, useMemo } from 'react';
-import { useAtomValue } from 'jotai';
-import styles from './Game.module.css';
-import { roomMembersAtom, userAtom } from '../../state/userAtoms';
-import { activePlayerIdAtom, playerBetsAtom, playerHandSizesAtom } from '../../state/gameAtoms';
+import { useContext, useEffect } from 'react';
+import { useAtom, useAtomValue } from 'jotai';
 import { gameStateAtom } from '../../state/gameStateAtom';
+import { gameRoundAtom, roundHistoryAtom, roundAnnouncementAtom, scoresAtom, trickResultAtom } from '../../state/gameAtoms';
+import { userAtom } from '../../state/userAtoms';
 import { GameState } from '../../types/gameState';
 import { MessageType } from '../../../types/messages';
 import { WebsocketContext } from '../../context/WebsocketContext';
-import WaitingPlayers from '../waiting-players/WaitingPlayers';
 import Hand from '../hand/Hand';
 import PlayerSeats from '../player-seats/PlayerSeats';
+import styles from './Game.module.css';
 
-const Game: React.FC = () => {
-  const roomMembers = useAtomValue(roomMembersAtom);
-  const playerHandSizes = useAtomValue(playerHandSizesAtom);
+export default function Game() {
   const phase = useAtomValue(gameStateAtom);
   const user = useAtomValue(userAtom);
-  const activePlayer = useAtomValue(activePlayerIdAtom);
-  const bets = useAtomValue(playerBetsAtom);
+  const scores = useAtomValue(scoresAtom);
+  const currentRound = useAtomValue(gameRoundAtom);
+  const history = useAtomValue(roundHistoryAtom);
+  const [trick, setTrick] = useAtom(trickResultAtom);
+  const [announcement, setAnnouncement] = useAtom(roundAnnouncementAtom);
   const send = useContext(WebsocketContext);
-  const connectedIds = new Set(roomMembers.map(({ id }) => id));
-  const blocked = phase === GameState.Betting
-    ? Object.keys(playerHandSizes).some((id) => bets[id] == null && !connectedIds.has(id))
-    : phase === GameState.PlayingTricks && activePlayer !== null && !connectedIds.has(activePlayer);
-  const canEnd = blocked && user && Object.hasOwn(playerHandSizes, user.id);
+  const ids = Object.keys(scores);
+  const name = (id: string) => id === user?.id ? 'You' : `Player ${ids.indexOf(id) + 1}`;
 
-  const waitingPlayers = useMemo(
-    () => roomMembers.filter((member) => !(member.id in playerHandSizes)),
-    [roomMembers, playerHandSizes]
-  );
+  useEffect(() => {
+    if (!trick) return;
+    const timer = window.setTimeout(() => setTrick(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [trick, setTrick]);
+
+  useEffect(() => {
+    if (!announcement || trick) return;
+    const timer = window.setTimeout(() => setAnnouncement(null), 1200);
+    return () => window.clearTimeout(timer);
+  }, [announcement, trick, setAnnouncement]);
+
+  if (!trick && phase === GameState.GameEnded) {
+    const round = history.at(-1);
+    const ranked = ids.filter(id => history.some(r => r.playerScores[id]))
+      .sort((a, b) => scores[b] - scores[a]);
+    const winners = ranked.filter(id => scores[id] === scores[ranked[0]]);
+    const title = !round || round.roundNumber !== currentRound?.number ? 'Game ended early' :
+      winners.length > 1 ? 'Tie for first place' :
+      winners[0] === user?.id ? 'You win!' : `${name(winners[0])} wins!`;
+    return (
+      <section className={styles.results} aria-live="polite">
+        <div className={styles.panel}>
+          <div className={styles.eyebrow}>Final standings</div>
+          <h2>{title}</h2>
+          {round && <>
+            <table>
+              <caption>Round {round.roundNumber} · 10 bonus points for an exact bet</caption>
+              <thead><tr>
+                <th>Player</th><th>Bet</th><th>Won</th><th>Bonus</th><th>Points</th><th>Total</th>
+              </tr></thead>
+              <tbody>{ranked.map((id) => {
+                const result = round.playerScores[id];
+                const rank = ranked.findIndex(other => scores[other] === scores[id]) + 1;
+                return (
+                  <tr key={id} data-first={rank === 1}>
+                    <th scope="row">{rank}. {name(id)}</th>
+                    <td>{result?.bet ?? '–'}</td>
+                    <td>{result?.tricksWon ?? '–'}</td>
+                    <td>{result?.exactBetBonus ? '+10' : '–'}</td>
+                    <td>{result?.roundPoints ?? '–'}</td>
+                    <td>{scores[id]}</td>
+                  </tr>
+                );
+              })}</tbody>
+            </table>
+          </>}
+          <button onClick={() => send({ type: MessageType.GameStart })}>Start New Game</button>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <div className={styles.gameScreen}>
-      <PlayerSeats />
-      {waitingPlayers.length > 0 && <WaitingPlayers players={waitingPlayers} />}
-      {canEnd && (
-        <div className={styles.gameActions}>
-          <p>Waiting for a player to reconnect.</p>
-          <button type="button" className="toolbar-button" onClick={() => send({ type: MessageType.EndStalledGame })}>
-            End Game
-          </button>
+      <PlayerSeats name={name} />
+      {!trick && <Hand />}
+      {!trick && announcement && phase === GameState.Betting && (
+        <div className={styles.announcement} role="status">
+          <strong>Round {announcement}</strong>
         </div>
       )}
-      {phase === GameState.GameEnded ? (
-        <div className={styles.gameActions}>
-          <p>Game ended. See the scoreboard for completed rounds.</p>
-          <button type="button" className="toolbar-button" onClick={() => send({ type: MessageType.GameStart })}>
-            Start New Game
-          </button>
-        </div>
-      ) : <Hand />}
     </div>
   );
-};
-
-export default Game;
+}

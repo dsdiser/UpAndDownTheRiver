@@ -1,10 +1,10 @@
 import type { DurableObjectClass, DurableObjectState, WebSocket } from '@cloudflare/workers-types';
 import { MessageType } from '../../types/messages';
 import { MAX_PLAYERS, ROOM_FULL_CLOSE_CODE, roundCountBounds } from '../../types/game-limits';
-import type { BetPlacedMessage, CardPlayRequestMessage, GameStartMessage } from '../../types/messages';
+import type { GameStartMessage } from '../../types/messages';
 import { GameState } from '../../client/types/gameState';
 import { buildInitialGameState, dealCardsForRound, isRoundComplete, type RoomGameState } from '../game/state';
-import { playCard } from '../game/tricks';
+import { isLegalCardPlay, playCard } from '../game/tricks';
 import { applyRoundScore } from '../game/scoring';
 import { RoomConnections } from './connections';
 import {
@@ -40,7 +40,14 @@ export class RoomDO implements DurableObjectClass {
   }
 
   alarm() {
-    return this.enqueue(() => this.games.expireRooms((roomId) => this.connections.has(roomId)));
+    return this.enqueue(async () => {
+      for (const roomId of await this.games.dueRooms()) {
+        await this.updateReconnects(roomId);
+        await this.advanceAbsentPlayers(roomId);
+        await this.broadcastPresence(roomId);
+      }
+      await this.games.expireRooms((roomId) => this.connections.has(roomId));
+    });
   }
 
   private async handleGameStart(msg: GameStartMessage) {
@@ -52,11 +59,10 @@ export class RoomDO implements DurableObjectClass {
       this.syncRoomGameState(roomId, existingState);
       return;
     }
-    const seed = Math.floor(Math.random() * 1_000_000);
     const members = this.connections.listMembers(roomId);
     if (members.length > MAX_PLAYERS) return;
     const roundCount = await this.games.getLobbyRoundCount(roomId, members.length);
-    const gameState = buildInitialGameState(roomId, seed, members, roundCount);
+    const gameState = buildInitialGameState(members, roundCount);
     await this.games.saveRoomGameState(roomId, gameState);
     this.syncRoomGameState(roomId, gameState);
     this.broadcast(
@@ -67,7 +73,6 @@ export class RoomDO implements DurableObjectClass {
         roomId,
         id: `${roomId}:${Date.now()}`,
         timestamp: Date.now(),
-        seed,
       })
     );
   }
@@ -97,9 +102,7 @@ export class RoomDO implements DurableObjectClass {
     }));
   }
 
-  private async handleBetPlaced(msg: BetPlacedMessage) {
-    const { roomId, userId, bet } = msg;
-    if (!this.connections.hasMember(roomId, userId)) return;
+  private async placeBet(roomId: string, userId: string, bet: number) {
 
     const gameState = await this.games.getRoomGameState(roomId);
     if (!gameState) return;
@@ -150,9 +153,7 @@ export class RoomDO implements DurableObjectClass {
     this.broadcast(roomId, JSON.stringify(betMessage));
   }
 
-  private async handleCardPlayRequest(msg: CardPlayRequestMessage) {
-    const { roomId, userId, card } = msg;
-    if (!this.connections.hasMember(roomId, userId)) return;
+  private async play(roomId: string, userId: string, card: string) {
 
     const gameState = await this.games.getRoomGameState(roomId);
     if (!gameState) return;
@@ -162,7 +163,7 @@ export class RoomDO implements DurableObjectClass {
       return;
     }
 
-    const play = playCard(gameState, userId, card, msg.timestamp ?? Date.now());
+    const play = playCard(gameState, userId, card, Date.now());
     if (!play) return;
 
     const { playedCard, trick, trickWinnerId } = play;
@@ -175,7 +176,12 @@ export class RoomDO implements DurableObjectClass {
     let nextState = gameState;
     if (roundComplete) {
       applyRoundScore(gameState);
-      const nextRound = dealCardsForRound(gameState, this.connections.listMembers(roomId));
+      const members = this.connections.listMembers(roomId);
+      const deadlines = await this.games.reconnectTimes(roomId);
+      for (const [id, until] of Object.entries(deadlines)) {
+        if (until > Date.now() && !this.connections.hasMember(roomId, id)) members.push({ id, avatar: undefined });
+      }
+      const nextRound = dealCardsForRound(gameState, members);
       if (nextRound) nextState = nextRound;
       else gameState.phase = GameState.GameEnded;
     }
@@ -183,7 +189,11 @@ export class RoomDO implements DurableObjectClass {
     await this.games.saveRoomGameState(roomId, nextState);
     this.broadcast(roomId, JSON.stringify(playedMessage));
     if (trickResolvedMessage) this.broadcast(roomId, JSON.stringify(trickResolvedMessage));
-    if (roundComplete) this.syncRoomGameState(roomId, nextState);
+    if (roundComplete) {
+      this.syncRoomGameState(roomId, nextState);
+      await this.updateReconnects(roomId);
+    }
+    return true;
   }
 
   // fetch is used as the handoff for websocket upgrades from the Worker
@@ -218,7 +228,8 @@ export class RoomDO implements DurableObjectClass {
     } catch {
       return;
     }
-    if (isJoinMessage(message) && !await verifyPlayerIdentity(message)) {
+    if (isRecord(message) && message.type === MessageType.Join &&
+        (!isJoinMessage(message) || !message.roomId || !await verifyPlayerIdentity(message))) {
       if (ws.readyState === 1 && !ws.deserializeAttachment()) ws.close(4003, 'Identity could not be verified');
       return;
     }
@@ -242,7 +253,8 @@ export class RoomDO implements DurableObjectClass {
           ws.close(ROOM_FULL_CLOSE_CODE, 'Room is full');
           return;
         }
-        this.connections.addMemberToRoom(msg.roomId, { userId: msg.userId, avatar: msg.avatar, ws });
+        this.connections.addMemberToRoom(msg.roomId, { userId: msg.userId, avatar: msg.avatar ?? undefined, ws });
+        await this.updateReconnects(msg.roomId);
         await this.broadcastPresence(msg.roomId);
 
         // If the player is joining, we just sync them to the current game state.
@@ -257,6 +269,7 @@ export class RoomDO implements DurableObjectClass {
           id: msg.id,
           hasGame: Boolean(gameState),
         }));
+        await this.advanceAbsentPlayers(msg.roomId);
         return;
       }
       // for other message types, the user must already be a member of the room
@@ -268,14 +281,54 @@ export class RoomDO implements DurableObjectClass {
       } else if (msg.type === MessageType.LobbyRoundCount) {
         await this.setRoundCount(msg.roomId, msg.roundCount);
       } else if (msg.type == MessageType.BetPlaced && isBetPlacedMessage(msg)) {
-        await this.handleBetPlaced(msg);
+        await this.placeBet(msg.roomId, msg.userId, msg.bet);
+        await this.advanceAbsentPlayers(msg.roomId);
       } else if (msg.type == MessageType.CardPlayRequest && isCardPlayRequestMessage(msg)) {
-        await this.handleCardPlayRequest(msg);
+        await this.play(msg.roomId, msg.userId, msg.card);
+        await this.advanceAbsentPlayers(msg.roomId);
       } else if (msg.type === MessageType.EndStalledGame) {
         await this.endStalledGame(msg.roomId, msg.userId);
       }
     } catch (err) {
       console.warn('RoomDO: Failed to handle message', err);
+    }
+  }
+
+  // A positive deadline reserves a seat. Zero means the server covers the
+  // remainder of the hand. Empty rooms instead use their five-minute expiry.
+  private async updateReconnects(roomId: string) {
+    const game = await this.games.getRoomGameState(roomId);
+    const previous = await this.games.reconnectTimes(roomId);
+    const deadlines: Record<string, number> = {};
+    if (game && game.phase !== GameState.GameEnded && this.connections.has(roomId)) {
+      const now = Date.now();
+      for (const id of game.turnOrder) {
+        if (this.connections.hasMember(roomId, id)) continue;
+        const until = previous[id] ?? now + 60_000;
+        deadlines[id] = until <= now ? 0 : until;
+      }
+    }
+    if (Object.keys(previous).length || Object.keys(deadlines).length) {
+      await this.games.setReconnectTimes(roomId, deadlines);
+    }
+  }
+
+  private async advanceAbsentPlayers(roomId: string) {
+    const game = await this.games.getRoomGameState(roomId);
+    if (!game || game.phase === GameState.GameEnded || !this.connections.has(roomId)) return;
+    const deadlines = await this.games.reconnectTimes(roomId);
+    const absent = (id: string) => deadlines[id] === 0 && !this.connections.hasMember(roomId, id);
+    if (game.phase === GameState.Betting) {
+      for (const id of game.turnOrder) {
+        if (absent(id) && game.playerBets[id] == null) await this.placeBet(roomId, id, 0);
+      }
+    }
+    // A winner may lead again. Every successful play consumes one card.
+    while (game.phase === GameState.PlayingTricks && game.activePlayerId && absent(game.activePlayerId)) {
+      const id = game.activePlayerId;
+      const hand = game.playerHands[id];
+      const card = hand.find(c => isLegalCardPlay(hand, game.currentTrick, c, game.trumpCard));
+      if (!card || !await this.play(roomId, id, card) || isRoundComplete(game)) break;
     }
   }
 
@@ -291,6 +344,7 @@ export class RoomDO implements DurableObjectClass {
     game.activePlayerId = null;
     await this.games.saveRoomGameState(roomId, game);
     this.syncRoomGameState(roomId, game);
+    await this.updateReconnects(roomId);
   }
 
   webSocketClose(ws: WebSocket, code: number, reason: string, _wasClean: boolean) {
@@ -315,8 +369,11 @@ export class RoomDO implements DurableObjectClass {
 
   private async disconnect(ws: WebSocket) {
     for (const roomId of this.connections.removeSocket(ws)) {
-      if (this.connections.has(roomId)) await this.broadcastPresence(roomId);
-      else await this.games.retainEmptyRoom(roomId);
+      if (this.connections.has(roomId)) {
+        await this.updateReconnects(roomId);
+        await this.advanceAbsentPlayers(roomId);
+        await this.broadcastPresence(roomId);
+      } else await this.games.retainEmptyRoom(roomId);
     }
   }
 
@@ -330,6 +387,7 @@ export class RoomDO implements DurableObjectClass {
       id: `${roomId}:${Date.now()}`,
       timestamp: Date.now(),
       members,
+      reconnectUntil: await this.games.reconnectTimes(roomId),
       roundCount,
     }));
   }

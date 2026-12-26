@@ -2,11 +2,10 @@ import { allPlayingCards } from '../../client/types/cards';
 import { GameState } from '../../client/types/gameState';
 import type { CardFace, PlayedCard, RoundScoreRecord } from '../../types/messages';
 import { maxHandSizeForPlayers, maxRoundsForPlayers } from '../../types/game-limits';
-import { dealCardsFromPile, seededShuffle } from './cards';
+import { dealCardsFromPile, shuffleDeck } from './cards';
 
 export type RoomGameState = {
   phase: GameState;
-  seed: number;
   roundNumber: number;
   roundCount?: number;
   handSize: number;
@@ -30,13 +29,11 @@ export type RoomGameState = {
 };
 
 export function buildInitialGameState(
-  _roomId: string,
-  seed: number,
   members: Array<{ id: string; avatar?: string }>,
   requestedRoundCount?: number
 ): RoomGameState {
   const cardDeck = allPlayingCards.map((card) => card.face);
-  const shuffledDeck = seededShuffle(cardDeck, seed);
+  const shuffledDeck = shuffleDeck(cardDeck);
   const turnOrder = members.map((member) => member.id);
   const roundCount = requestedRoundCount === undefined
     ? undefined
@@ -57,7 +54,6 @@ export function buildInitialGameState(
 
   return {
     phase: GameState.Betting,
-    seed,
     roundNumber: 1,
     roundCount,
     handSize,
@@ -116,13 +112,11 @@ export function dealCardsForRound(
     const currentMemberIds = new Set(currentMembers.map((m) => m.id));
     const newPlayers = currentMembers.filter((m) => !gameState.turnOrder.includes(m.id));
 
-    if (newPlayers.length > 0) {
-      // Keep existing players in their current order, append new players
-      updatedTurnOrder = [
-        ...gameState.turnOrder.filter((id) => currentMemberIds.has(id)),
-        ...newPlayers.map((p) => p.id),
-      ];
-    }
+    updatedTurnOrder = [
+      ...gameState.turnOrder.filter((id) => currentMemberIds.has(id)),
+      ...newPlayers.map((p) => p.id),
+    ];
+    if (!updatedTurnOrder.length) return null;
   }
 
   const maxHandSize = Math.min(
@@ -154,10 +148,7 @@ export function dealCardsForRound(
   if (newHandSize < 1) return null;
   newHandSize = Math.min(newHandSize, maxHandSize);
 
-  // Each round gets a fresh shuffled deck. Mix the round number into the game
-  // seed so each round has a reproducible, different shuffle.
-  const roundSeed = (gameState.seed ^ Math.imul(nextRoundNumber, 0x9e3779b9)) >>> 0;
-  const shuffledDeck = seededShuffle(gameState.sortedDeck, roundSeed);
+  const shuffledDeck = shuffleDeck(gameState.sortedDeck);
 
   const {
     playerHands: newPlayerHands,
@@ -173,13 +164,11 @@ export function dealCardsForRound(
     newRoundTricksWon[playerId] = 0;
   }
 
-  const previousStarterIndex = Math.max(
-    0,
-    updatedTurnOrder.indexOf(gameState.roundStartingPlayerId ?? gameState.turnOrder[0])
-  );
-  const nextRoundStartingPlayerId = updatedTurnOrder.length > 0
-    ? updatedTurnOrder[(previousStarterIndex + 1) % updatedTurnOrder.length]
-    : null;
+  // Rotate in the old order, skipping seats that left between rounds.
+  const previous = gameState.turnOrder.indexOf(gameState.roundStartingPlayerId ?? '');
+  const rotation = [...gameState.turnOrder, ...updatedTurnOrder.filter(id => !gameState.turnOrder.includes(id))];
+  const nextRoundStartingPlayerId = [...rotation.slice(previous + 1), ...rotation.slice(0, previous + 1)]
+    .find(id => updatedTurnOrder.includes(id)) ?? updatedTurnOrder[0];
 
   // Initialize scores for new players
   const newScores = { ...gameState.scores };

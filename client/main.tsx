@@ -45,7 +45,7 @@ const RiverApp: React.FC = () => {
   const gameState = useAtomValue(gameStateAtom);
   const { send, connectionStatus, connectionError } = useWebsocket(instanceId);
 
-  const debugOverlay = !inIframe && (
+  const debugOverlay = import.meta.env.DEV && !inIframe && (
     <DebugOverlay
       status={status}
       authenticated={authenticated}
@@ -58,25 +58,19 @@ const RiverApp: React.FC = () => {
     />
   );
 
-  if (!user) {
+  if (!user || connectionError) {
     return (
-      <>
-        {debugOverlay}
-        <div>
-          <div>Failed to authenticate with Discord, try relaunching the activity!</div>
-          <div> Debug info: {error ? error.message : 'Unknown error'}</div>
-        </div>
-      </>
+      <section className={appStyles.problem} role="alert">
+        <h2>{user ? 'Unable to join' : 'Sign-in failed'}</h2>
+        <p>{connectionError ?? (inIframe ? 'Discord could not sign you in.' : 'Could not start your guest session.')}</p>
+        <button onClick={() => window.location.reload()}>Try again</button>
+        {!inIframe && user && <a href="/">Open new room</a>}
+      </section>
     );
   }
 
-  if ([0, 3].includes(connectionStatus)) {
-    return (
-      <>
-        {debugOverlay}
-        <LoadingScreen message={connectionError ?? 'Connecting to room'} />
-      </>
-    );
+  if (connectionStatus !== WebSocket.OPEN) {
+    return <>{debugOverlay}<LoadingScreen message="Connecting to room" /></>;
   }
 
   return (

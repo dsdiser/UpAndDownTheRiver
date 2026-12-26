@@ -1,9 +1,8 @@
-import { MersenneTwister19937, shuffle } from 'random-js';
+import { browserCrypto, shuffle } from 'random-js';
 import type { CardFace } from '../../types/messages';
 
-export function seededShuffle<T>(items: T[], seed: number): T[] {
-  const engine = MersenneTwister19937.seed(seed);
-  return shuffle(engine, [...items]);
+export function shuffleDeck<T>(items: T[]): T[] {
+  return shuffle(browserCrypto, [...items]);
 }
 
 /**

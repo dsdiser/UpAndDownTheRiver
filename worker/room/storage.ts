@@ -8,6 +8,7 @@ export function gameStateKey(roomId: string) {
   return `${GAME_STATE_KEY_PREFIX}${roomId}`;
 }
 
+const RECONNECT_PREFIX = 'reconnect:';
 const ROOM_EXPIRY_PREFIX = 'roomExpiry:';
 const LOBBY_ROUNDS_PREFIX = 'lobbyRounds:';
 const EMPTY_ROOM_GRACE_MS = 5 * 60 * 1000;
@@ -31,16 +32,40 @@ export class RoomStorage {
     await this.storage.delete([gameStateKey(roomId), LOBBY_ROUNDS_PREFIX + roomId]);
   }
 
+  async reconnectTimes(roomId: string) {
+    return await this.storage.get<Record<string, number>>(RECONNECT_PREFIX + roomId) ?? {};
+  }
+
+  async setReconnectTimes(roomId: string, times: Record<string, number>) {
+    if (Object.keys(times).length) await this.storage.put(RECONNECT_PREFIX + roomId, times);
+    else await this.storage.delete(RECONNECT_PREFIX + roomId);
+    await this.scheduleNextExpiry();
+  }
+
   private async scheduleNextExpiry() {
     const deadlines = await this.storage.list<number>({ prefix: ROOM_EXPIRY_PREFIX });
-    const next = Math.min(...deadlines.values());
+    const reconnects = await this.storage.list<Record<string, number>>({ prefix: RECONNECT_PREFIX });
+    let next = Infinity;
+    for (const time of deadlines.values()) next = Math.min(next, time);
+    for (const times of reconnects.values()) {
+      for (const time of Object.values(times)) {
+        if (time > 0) next = Math.min(next, time);
+      }
+    }
     if (Number.isFinite(next)) await this.storage.setAlarm(next);
     else await this.storage.deleteAlarm();
   }
 
   async retainEmptyRoom(roomId: string) {
+    await this.storage.delete(RECONNECT_PREFIX + roomId);
     await this.storage.put(ROOM_EXPIRY_PREFIX + roomId, Date.now() + EMPTY_ROOM_GRACE_MS);
     await this.scheduleNextExpiry();
+  }
+
+  async dueRooms() {
+    const rooms = await this.storage.list<Record<string, number>>({ prefix: RECONNECT_PREFIX });
+    return [...rooms].filter(([, times]) => Object.values(times).some(t => t > 0 && t <= Date.now()))
+      .map(([key]) => key.slice(RECONNECT_PREFIX.length));
   }
 
   async expireRooms(hasConnections: (roomId: string) => boolean) {

@@ -15,3 +15,14 @@ export const trumpCardAtom = atom<CardFace | null>(null);
 export const playerBetsAtom = atom<Record<string, number | null>>({});
 export const currentUserBetAtom = atom<number | null>(0);
 export const handSizeAtom = atom<number>(0);
+
+export const seatOrderAtom = atom<string[]>([]);
+export const reconnectUntilAtom = atom<Record<string, number>>({});
+export const trickResultAtom = atom<{
+  cards: PlayedCard[];
+  winner: string;
+  trump: string | null;
+  round: number;
+  order: string[];
+} | null>(null);
+export const roundAnnouncementAtom = atom<number | null>(null);
