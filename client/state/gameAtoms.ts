@@ -4,9 +4,7 @@ import type { CardFace, PlayedCard, RoundScoreRecord } from '../../types/message
 export const activePlayerIdAtom = atom<string | null>(null);
 export const playerHandAtom = atom<CardFace[]>([]);
 export const playerHandSizesAtom = atom<Record<string, number>>({});
-export const playedCardsAtom = atom<PlayedCard[]>([]);
 export const currentTrickAtom = atom<PlayedCard[]>([]);
-export const lastPlayedCardAtom = atom<PlayedCard | null>(null);
 export const scoresAtom = atom<Record<string, number>>({});
 export const roundTricksWonAtom = atom<Record<string, number>>({});
 export const roundHistoryAtom = atom<RoundScoreRecord[]>([]);

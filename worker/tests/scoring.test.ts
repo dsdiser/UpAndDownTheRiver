@@ -24,6 +24,15 @@ describe('trick resolution and legality', () => {
     expect(resolveTrickWinner(trick, null)?.userId).toBe('u3');
   });
 
+  it('allows free leads and discards but never a card outside the hand', () => {
+    const hand = ['hearts_03', 'diamonds_A'];
+    const trick = [played('u1', 'clubs_02')];
+    expect(isLegalCardPlay(hand, [], 'hearts_03', 'diamonds_K')).toBe(true);
+    expect(isLegalCardPlay(hand, [], 'clubs_A', null)).toBe(false);
+    expect(isLegalCardPlay(hand, trick, 'hearts_03', 'spades_K')).toBe(true);
+    expect(isLegalCardPlay(hand, trick, 'hearts_03', null)).toBe(true);
+  });
+
   it('requires following suit and requires trump when void in the led suit but holding trump', () => {
     const trick = [played('u1', 'clubs_02')];
     expect(isLegalCardPlay(['clubs_03', 'spades_A'], trick, 'spades_A', 'spades_05')).toBe(false);

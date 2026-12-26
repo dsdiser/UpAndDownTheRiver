@@ -1,19 +1,6 @@
-export type CardSuit = 'clubs' | 'diamonds' | 'hearts' | 'spades';
+import { cardRanks, cardSuits, type CardRank, type CardSuit } from '../../types/card-rules';
 
-export type CardRank =
-  | '02'
-  | '03'
-  | '04'
-  | '05'
-  | '06'
-  | '07'
-  | '08'
-  | '09'
-  | '10'
-  | 'J'
-  | 'Q'
-  | 'K'
-  | 'A';
+export { cardRanks, cardSuits, type CardRank, type CardSuit };
 
 export type CardFace = `${CardSuit}_${CardRank}`;
 
@@ -36,23 +23,6 @@ export type PlayingCard = {
   imageName: StandardCardImageName;
   imagePath: StandardCardImagePath;
 };
-
-export const cardSuits: readonly CardSuit[] = ['clubs', 'diamonds', 'hearts', 'spades'];
-export const cardRanks: readonly CardRank[] = [
-  '02',
-  '03',
-  '04',
-  '05',
-  '06',
-  '07',
-  '08',
-  '09',
-  '10',
-  'J',
-  'Q',
-  'K',
-  'A',
-];
 
 export const allPlayingCards: readonly PlayingCard[] = cardSuits.flatMap((suit) =>
   cardRanks.map((rank) => {

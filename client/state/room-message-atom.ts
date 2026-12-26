@@ -9,9 +9,7 @@ import {
   activePlayerIdAtom,
   playerHandAtom,
   playerHandSizesAtom,
-  playedCardsAtom,
   currentTrickAtom,
-  lastPlayedCardAtom,
   scoresAtom,
   roundTricksWonAtom,
   roundHistoryAtom,
@@ -35,9 +33,7 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
         set(activePlayerIdAtom, null);
         set(playerHandAtom, []);
         set(playerHandSizesAtom, {});
-        set(playedCardsAtom, []);
         set(currentTrickAtom, []);
-        set(lastPlayedCardAtom, null);
         set(scoresAtom, {});
         set(roundTricksWonAtom, {});
         set(roundHistoryAtom, []);
@@ -77,9 +73,7 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
       set(gameRoundAtom, { number: syncMessage.roundNumber, count: syncMessage.roundCount });
       set(activePlayerIdAtom, syncMessage.activePlayerId);
       set(playerHandSizesAtom, syncMessage.playerHandSizes);
-      set(playedCardsAtom, syncMessage.playedCards);
       set(currentTrickAtom, syncMessage.trick);
-      set(lastPlayedCardAtom, syncMessage.trick.at(-1) ?? syncMessage.playedCards.at(-1) ?? null);
       set(scoresAtom, syncMessage.scores);
       set(roundTricksWonAtom, syncMessage.roundTricksWon);
       set(roundHistoryAtom, syncMessage.roundHistory);
@@ -94,16 +88,7 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
     case MessageType.CardPlayed:
       const playedMessage = parsedMessage;
       set(trickResultAtom, null);
-      set(playedCardsAtom, (prev) => [
-        ...prev,
-        {
-          userId: playedMessage.userId,
-          card: playedMessage.card,
-          timestamp: playedMessage.timestamp ?? Date.now(),
-        },
-      ]);
       set(currentTrickAtom, playedMessage.trick);
-      set(lastPlayedCardAtom, playedMessage.trick.at(-1) ?? null);
       set(playerHandSizesAtom, (prev) => applyHandSizeMessage(prev, playedMessage));
       if (playedMessage.activePlayerId !== null) {
         set(activePlayerIdAtom, playedMessage.activePlayerId);
@@ -120,7 +105,6 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
         round: get(gameRoundAtom)?.number ?? 1,
         order: get(seatOrderAtom),
       });
-      set(lastPlayedCardAtom, resolvedMessage.completedTrick.at(-1) ?? null);
       set(roundTricksWonAtom, resolvedMessage.roundTricksWon);
       set(activePlayerIdAtom, resolvedMessage.activePlayerId);
       break;

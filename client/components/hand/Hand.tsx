@@ -9,32 +9,19 @@ import {
   trumpCardAtom,
 } from '../../state/gameAtoms';
 import { userAtom } from '../../state/userAtoms';
-import type { CardFace } from '../../types/cards';
-import { allPlayingCards } from '../../types/cards';
+import { cardRank, cardSuit, requiredSuit } from '../../../types/card-rules';
+import { allPlayingCards, cardSuits, type CardFace, type CardSuit } from '../../types/cards';
 import { WebsocketContext } from '../../context/WebsocketContext';
 import { MessageType } from '../../../types/messages';
 import { gameStateAtom } from '../../state/gameStateAtom';
 import { GameState } from '../../types/gameState';
 import useComponentVisible from '../../hooks/useComponentInteractive';
 
-const ranks = ['02', '03', '04', '05', '06', '07', '08', '09', '10', 'J', 'Q', 'K', 'A'];
-const suits = ['clubs', 'diamonds', 'hearts', 'spades'];
-
-interface CardPlayableStatus {
-  card: CardFace;
-  canPlay: boolean;
-  reason?: string;
+function compareCards(a: CardFace, b: CardFace) {
+  const suitOrder = (card: CardFace) => cardSuits.indexOf(cardSuit(card) as CardSuit);
+  return suitOrder(a) - suitOrder(b) || cardRank(b) - cardRank(a);
 }
 
-/**
- * Hand component - displays current player's hand with suit and rank-based sorting.
- *
- * Features:
- * - Sorted by suit (clubs → diamonds → hearts → spades), then by rank (high to low)
- * - Validate playable cards based on suit-following rules
- * - Disable cards when it's not the player's turn
- * - Show disable reasons in tooltips
- */
 export const Hand: React.FC = () => {
   const { ref, isComponentVisible } = useComponentVisible(true);
   const user = useAtomValue(userAtom);
@@ -57,17 +44,6 @@ export const Hand: React.FC = () => {
     }
   }, [isComponentVisible]);
 
-  /**
-   * Helper to extract played card info
-   */
-  const getLedSuit = useCallback(() => {
-    if (currentTrick.length === 0) return null;
-    const firstCard = currentTrick[0].card;
-    // Extract suit from CardFace (format: "suit_rank")
-    const suit = firstCard.split('_')[0]; // e.g., "hearts" from "hearts_K"
-    return suit;
-  }, [currentTrick]);
-
   const playCard = useCallback(
     (cardFace: CardFace) => {
       send({
@@ -79,125 +55,20 @@ export const Hand: React.FC = () => {
   );
 
   const handleCardSelectionChange = useCallback((index: number, isSelected: boolean) => {
-    // otherwise handle selection change
-    if (isSelected) {
-      // Deselect previously selected card (if any) and select new one
-      setSelectedCardIndex(index);
-    } else {
-      // Deselect if it's the currently selected card
-      setSelectedCardIndex((prev) => (prev === index ? null : prev));
-    }
+    if (isSelected) setSelectedCardIndex(index);
+    else setSelectedCardIndex(prev => prev === index ? null : prev);
   }, []);
 
-  /**
-   * Get the rank sorting order
-   */
-  const getRankOrder = (card: CardFace): number => {
-    const rank = card.split('_')[1];
-    return ranks.indexOf(rank as string);
-  };
-
-  /**
-   * Get the suit sorting order
-   */
-  const getSuitOrder = (card: CardFace): number => {
-    const suit = card.split('_')[0];
-    return suits.indexOf(suit as string);
-  };
-
-  /**
-   * Determine if a card can be played based on suit-following rules
-   */
-  const getPlayableStatusForCard = useCallback(
-    (card: CardFace): CardPlayableStatus => {
-      if (gameState === GameState.Betting) {
-        return {
-          card,
-          canPlay: false,
-          reason: 'Cannot play cards during betting phase',
-        };
-      }
-      if (!isMyTurn) {
-        return {
-          card,
-          canPlay: false,
-          reason: "It's not your turn",
-        };
-      }
-
-      // If no cards played yet, any card is valid
-      if (currentTrick.length === 0) {
-        return { card, canPlay: true };
-      }
-
-      const ledSuit = getLedSuit();
-      const cardSuit = card.split('_')[0]; // e.g., "hearts" from "hearts_K"
-
-      // Player must follow suit if possible
-      if (cardSuit === ledSuit) {
-        return { card, canPlay: true };
-      }
-
-      // TODO: NEED TO VERIFY THESE RULES, YOU MAY BE ABLE TO PLAY TRUMP NO MATTER WHAT.
-      // Check if player has any cards of the led suit
-      const hasLedSuit = playerHand.some((c) => c.split('_')[0] === ledSuit);
-      if (hasLedSuit) {
-        return {
-          card,
-          canPlay: false,
-          reason: 'Must follow suit',
-        };
-      }
-
-      // If can't follow suit, must play trump if possible
-      if (trumpCard && cardSuit !== trumpCard.split('_')[0]) {
-        const hasTrump = playerHand.some((c) => c.split('_')[0] === trumpCard.split('_')[0]);
-        if (hasTrump) {
-          return {
-            card,
-            canPlay: false,
-            reason: 'Must play trump',
-          };
-        }
-      }
-
-      // Otherwise, any card is valid
-      return { card, canPlay: true };
-    },
-    [isMyTurn, currentTrick, getLedSuit, playerHand, trumpCard, gameState]
-  );
-
-  /**
-   * Get sorted and playable hand (sorted by suit, then by rank descending)
-   */
-  const sortedHand = useMemo(() => {
-    let sorted = (playerHand as CardFace[]).slice();
-
-    // Sort by suit first (ascending: clubs → diamonds → hearts → spades)
-    sorted.sort((a: CardFace, b: CardFace) => {
-      const aSuit = getSuitOrder(a);
-      const bSuit = getSuitOrder(b);
-
-      const suitDiff = aSuit - bSuit;
-      if (suitDiff !== 0) return suitDiff;
-
-      // Secondary sort by rank descending (high to low)
-      return getRankOrder(b) - getRankOrder(a);
-    });
-
-    return sorted;
-  }, [playerHand]);
-
-  /**
-   * Get playable status for each card
-   */
   const cardStatuses = useMemo(() => {
-    return sortedHand.map((card) => getPlayableStatusForCard(card));
-  }, [sortedHand, getPlayableStatusForCard]);
+    const required = requiredSuit(playerHand, currentTrick, trumpCard);
+    const disabled = gameState === GameState.Betting ? 'Cannot play cards during betting phase'
+      : !isMyTurn ? "It's not your turn" : undefined;
+    return (playerHand as CardFace[]).slice().sort(compareCards).map(card => {
+      const reason = disabled ?? (required && cardSuit(card) !== required.suit ? required.reason : undefined);
+      return { card, reason, canPlay: !reason };
+    });
+  }, [playerHand, currentTrick, trumpCard, gameState, isMyTurn]);
 
-  /**
-   * Get card image path
-   */
   const getCardImagePath = (cardFace: CardFace): string => {
     const card = allPlayingCards.find((c) => c.face === cardFace);
     return card?.imagePath ?? '/images/cards/card_empty.png';
