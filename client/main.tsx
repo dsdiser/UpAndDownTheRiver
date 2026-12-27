@@ -26,14 +26,12 @@ const App: React.FC = () => {
   preloadCardImages(); // Preload card images on app start for smoother experience later
 
   return (
-    <>
+    <JotaiProvider>
       <Background />
-      <JotaiProvider>
-        <DiscordContextProvider authenticateWithDiscord={shouldAuth}>
-          <RiverApp />
-        </DiscordContextProvider>
-      </JotaiProvider>
-    </>
+      <DiscordContextProvider authenticateWithDiscord={shouldAuth}>
+        <RiverApp />
+      </DiscordContextProvider>
+    </JotaiProvider>
   );
 };
 

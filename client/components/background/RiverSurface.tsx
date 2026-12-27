@@ -1,46 +1,72 @@
 import { useEffect, useRef } from 'react';
 import { Mesh, Plane, Program, Renderer } from 'ogl';
+import { useAtomValue } from 'jotai';
+import { gameStateAtom } from '../../state/gameStateAtom';
+import { trickResultAtom } from '../../state/gameAtoms';
+import { GameState } from '../../types/gameState';
 import styles from './Background.module.css';
 
 const waveSpeed = 0.36;
+const transitionSeconds = 30;
+
+function smoothStep(t: number) {
+  return t * t * (3 - 2 * t);
+}
 
 const vertex = /* glsl */ `
   attribute vec3 position;
   uniform float aspect;
+  uniform float whirl;
+  uniform float spin;
+  uniform float calm;
   uniform float time;
   varying vec2 surface;
   varying vec3 swell;
 
   // Accumulate elevation and its two spatial derivatives for smooth lighting.
-  vec3 wave(vec2 direction, float amplitude, float phase) {
-    float angle = dot(direction, surface) + phase + time * sqrt(length(direction));
+  vec3 wave(vec2 point, vec2 direction, float amplitude, float phase) {
+    float angle = dot(direction, point) + phase + time * sqrt(length(direction));
     return amplitude * vec3(sin(angle), direction * cos(angle));
   }
 
-  void main() {
-    // Tilt the plane away from the viewer and leave room for crests above the edges.
-    float span = min(aspect, 1.0);
-    surface = position.xy * vec2(aspect, 2.65) / span;
+  vec3 river(vec2 point) {
     // Bend the wave fronts with two broader currents moving across the river.
-    vec3 bend = wave(vec2(1.8, -1.15), 0.122, 0.4)
-              + wave(vec2(3.65, 1.95), 0.048, 2.7);
-    surface.y += bend.x;
+    vec3 bend = wave(point, vec2(1.8, -1.15), 0.122, 0.4)
+              + wave(point, vec2(3.65, 1.95), 0.048, 2.7);
+    point.y += bend.x;
 
     // Nearby wavelengths interfere, forming groups of tall and low swells.
-    swell = wave(vec2(3.1, 5.2), 0.059, 1.7)
-          + wave(vec2(1.35, 6.35), 0.021, 2.35)
-          + wave(vec2(-2.3, 6.8), 0.029, 2.1)
-          + wave(vec2(-3.85, 8.2), 0.013, 4.6)
-          + wave(vec2(-4.7, 3.1), 0.024, 0.9)
-          + wave(vec2(5.4, 10.5), 0.024, 0.2)
-          + wave(vec2(-7.5, 11.2), 0.015, 1.3)
-          + wave(vec2(12.0, 16.0), 0.009, 2.8)
-          + wave(vec2(-18.0, 20.0), 0.005, 0.5);
+    vec3 waves = wave(point, vec2(3.1, 5.2), 0.059, 1.7)
+               + wave(point, vec2(1.35, 6.35), 0.021, 2.35)
+               + wave(point, vec2(-2.3, 6.8), 0.029, 2.1)
+               + wave(point, vec2(-3.85, 8.2), 0.013, 4.6)
+               + wave(point, vec2(-4.7, 3.1), 0.024, 0.9)
+               + wave(point, vec2(5.4, 10.5), 0.024, 0.2)
+               + wave(point, vec2(-7.5, 11.2), 0.015, 1.3)
+               + wave(point, vec2(12.0, 16.0), 0.009, 2.8)
+               + wave(point, vec2(-18.0, 20.0), 0.005, 0.5);
     // Transform the slopes back so lighting and foam follow the curved crests.
-    swell.yz += swell.z * bend.yz;
-    surface.y -= bend.x;
+    waves.yz += waves.z * bend.yz;
+    return waves;
+  }
+
+  mat2 rotation(float angle) {
+    float c = cos(angle), s = sin(angle);
+    return mat2(c, s, -s, c);
+  }
+
+  void main() {
+    // Deform one continuous wave field. Each ring keeps its swells and foam
+    // as the faster inner current winds them around the table and releases them.
+    float span = min(aspect, 1.0);
+    vec2 scale = mix(vec2(aspect, 2.65), vec2(1.85), whirl);
+    float twist = 2.2 * log(1.18 / (0.1 + length(position.xy)));
+    vec2 point = rotation(whirl * twist) * position.xy;
+    // Keep the accumulated rotation when unwinding, even across many turns.
+    surface = rotation(spin) * (point * scale / span);
+    swell = river(surface) * (1.0 - 0.20 * calm);
     float height = swell.x * (1.0 + 1.65 * swell.x);
-    gl_Position = vec4(position.x, position.y + height * span, position.y * 0.5, 1.0);
+    gl_Position = vec4(position.x, position.y + height * span * (1.0 - 0.65 * whirl), position.y * 0.5, 1.0);
   }
 `;
 
@@ -119,6 +145,14 @@ function waterColors(container: HTMLElement) {
 
 export default function RiverSurface() {
   const ref = useRef<HTMLDivElement>(null);
+  const phase = useAtomValue(gameStateAtom);
+  const result = useAtomValue(trickResultAtom);
+  const mode = useRef(phase);
+  useEffect(() => {
+    // Finish collecting the last trick before the river settles for betting.
+    mode.current = result ? GameState.PlayingTricks : phase;
+  }, [phase, result]);
+
   useEffect(() => {
     const container = ref.current;
     if (!container) return;
@@ -128,7 +162,10 @@ export default function RiverSurface() {
     const renderer = new Renderer({ canvas, dpr: Math.min(window.devicePixelRatio, 1.5) });
     const gl = renderer.gl;
     const geometry = new Plane(gl, { width: 2, height: 2.6, widthSegments: 214, heightSegments: 280 });
-    const uniforms = { ...waterColors(container), time: { value: 0 }, aspect: { value: 1 } };
+    const uniforms = {
+      ...waterColors(container), time: { value: 0 }, aspect: { value: 1 },
+      whirl: { value: 0 }, spin: { value: 0 }, calm: { value: 0 },
+    };
     const program = new Program(gl, { vertex, fragment, uniforms, cullFace: false });
     const mesh = new Mesh(gl, { geometry, program });
     container.appendChild(canvas);
@@ -136,8 +173,22 @@ export default function RiverSurface() {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let frame = 0;
     let previous = 0;
-    const draw = (now: number) => {
-      if (previous) uniforms.time.value += Math.min(now - previous, 100) * 0.001 * waveSpeed;
+    let swirlProgress = 0;
+    let calmProgress = 0;
+    const draw = () => {
+      const now = performance.now();
+      const elapsed = previous ? (now - previous) * 0.001 : 0;
+      const dt = Math.min(elapsed, 0.1);
+      const step = elapsed / transitionSeconds;
+      const { whirl, spin, calm, time } = uniforms;
+      const advance = (progress: number, active: boolean) =>
+        active ? Math.min(1, progress + step) : Math.max(0, progress - step);
+      swirlProgress = advance(swirlProgress, mode.current === GameState.PlayingTricks);
+      calmProgress = advance(calmProgress, mode.current === GameState.Betting);
+      whirl.value = smoothStep(swirlProgress);
+      calm.value = smoothStep(calmProgress);
+      spin.value = (spin.value + dt * whirl.value * 0.16) % (2 * Math.PI);
+      time.value += dt * waveSpeed * (1 - 0.64 * calm.value - 0.55 * whirl.value);
       previous = now;
       renderer.render({ scene: mesh });
       if (!reducedMotion.matches) frame = requestAnimationFrame(draw);
@@ -149,7 +200,7 @@ export default function RiverSurface() {
       const { clientWidth, clientHeight } = container;
       renderer.setSize(clientWidth, clientHeight);
       uniforms.aspect.value = clientWidth / clientHeight;
-      draw(performance.now());
+      draw();
     };
     restart();
     window.addEventListener('resize', restart);
