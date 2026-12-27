@@ -5,7 +5,7 @@
   z-index: 9999;
   --toggle-width: 2.2rem;
   --toggle-height: 1.8rem;
-  --menu-background: rgba(26, 26, 26, 0.8);
+  --menu-background: var(--river-panel);
 }
 
 .toggle {
@@ -60,7 +60,7 @@
   gap: 0.75rem;
   padding: 0.75rem;
   padding-right: calc(var(--toggle-width) + 0.5rem);
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid var(--river-edge);
   border-radius: 5px;
   background: var(--menu-background);
   color: white;
@@ -85,7 +85,7 @@
   --stepper-input-font-size: 16px;
   --stepper-arrow-width: 20px;
   --stepper-arrow-size: 12px;
-  --stepper-frame-shadow: 0 0 0 2px #b8dcff;
+  --stepper-frame-shadow: 0 0 0 2px var(--river-spray);
 
   display: flex;
   align-items: center;
@@ -95,6 +95,6 @@
 
 .aboutLink,
 .aboutLink:hover {
-  color: #b8dcff;
+  color: var(--river-spray);
   text-decoration: underline;
 }

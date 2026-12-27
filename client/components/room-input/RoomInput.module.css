@@ -13,7 +13,7 @@
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  background-color: rgba(26, 26, 26, 0.8);
+  background-color: var(--river-panel);
   padding: 0.35rem 0.5rem;
   border-radius: 6px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
@@ -26,7 +26,7 @@
 }
 
 .expanded {
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid var(--river-edge);
   border-radius: 5px;
 }
 
@@ -91,7 +91,7 @@
 }
 
 .input:focus {
-  border-color: #646cff;
+  border-color: var(--river-mint);
   background-color: rgba(255, 255, 255, 0.15);
 }
 
@@ -109,14 +109,14 @@
   height: 1.5rem;
   padding: 0;
   border-radius: 4px;
-  background-color: #646cff;
+  background-color: var(--river-mint);
   border: none;
   cursor: pointer;
   transition: background-color 0.2s, transform 0.1s;
 }
 
 .submitButton:hover {
-  background-color: #535bf2;
+  background-color: var(--river-foam);
 }
 
 .submitButton:active {
@@ -124,12 +124,12 @@
 }
 
 .submitButton:disabled {
-  background-color: rgba(100, 108, 255, 0.4);
+  background-color: var(--river-crest);
   cursor: not-allowed;
 }
 
 .checkIcon {
   width: 0.85rem;
   height: 0.85rem;
-  color: white;
+  color: var(--river-depth);
 }

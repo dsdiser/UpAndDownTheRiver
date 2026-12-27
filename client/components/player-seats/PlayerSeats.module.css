@@ -84,28 +84,28 @@
   align-items: center;
   justify-content: center;
   border-radius: 13px;
-  border: 1px solid #54788787;
-  background: #051923e8;
+  border: 1px solid var(--river-edge);
+  background: var(--river-panel);
   padding: 8px 2px;
   font-size: 15px;
   line-height: 1.35;
 }
 .avatar > div { width: 36px; height: 36px; }
-.seat span { font: 12px/1.45 system-ui, sans-serif; color: #bbe0ea; }
-.seat strong { font-size: 13px; color: #ffcf90; }
+.seat span { font: 12px/1.45 system-ui, sans-serif; color: var(--river-mist); }
+.seat strong { font-size: 13px; color: var(--river-sun); }
 .seat[data-active=true] {
-  border-color: #66f1cf;
-  background: #10403e;
-  box-shadow: inset 0 -3px #66f1cf;
+  border-color: var(--river-mint);
+  background: var(--river-active);
+  box-shadow: inset 0 -3px var(--river-mint);
 }
 .seat[data-winner=true] {
-  border-color: #ffda80;
-  color: #ffe294;
+  border-color: var(--river-sun);
+  color: var(--river-sun);
   background: #43351d;
-  box-shadow: inset 0 -3px #ffda80;
+  box-shadow: inset 0 -3px var(--river-sun);
 }
 .notice {
-  background: #071b29ed;
+  background: var(--river-panel);
   padding: 6px 12px;
   border-radius: 10px;
   font: 13px/1.4 system-ui, sans-serif;
@@ -127,12 +127,12 @@
   width: min(100%, 400px);
   padding: 8px 14px;
   box-sizing: border-box;
-  background: #061b28ee;
-  border: 1px solid #365763;
+  background: var(--river-panel);
+  border: 1px solid var(--river-crest);
   border-radius: 14px;
   gap: 8px;
 }
-.status span { color: #91d8cf; font: bold 11px system-ui, sans-serif; text-transform: uppercase; letter-spacing: .08em; }
+.status span { color: var(--river-spray); font: bold 11px system-ui, sans-serif; text-transform: uppercase; letter-spacing: .08em; }
 .status h2 { margin: 2px 0 0; font-size: clamp(16px, 4vw, 21px); line-height: 1.15; }
 .trump { display: flex; align-items: center; gap: 10px; text-align: right; }
 .trump b { display: block; text-transform: capitalize; }
@@ -152,14 +152,14 @@
 @media (min-width: 596px) { .raft[data-large=true] figure { width: min(64px, (100% - 42px) / 8); } }
 .trick img { width: 100%; box-shadow: 0 4px 7px #0006; }
 .trick figcaption, .empty, .hint {
-  background: #041723e8;
+  background: var(--river-panel);
   border-radius: 6px;
   line-height: 1.55;
   font-size: 13px;
 }
 .trick figcaption { margin-top: 5px; white-space: nowrap; }
-.trick [data-winner=true] img { outline: 3px solid #ffda80; box-shadow: 0 0 16px #ffda80; }
-.trick [data-winner=true] figcaption { color: #251807; background: #ffda80; }
+.trick [data-winner=true] img { outline: 3px solid var(--river-sun); box-shadow: 0 0 16px var(--river-sun); }
+.trick [data-winner=true] figcaption { color: var(--river-depth); background: var(--river-sun); }
 .hint, .empty { padding: 3px 12px; font-size: 15px; }
 .hint:empty { display: none; }
 @media (max-width: 850px) {

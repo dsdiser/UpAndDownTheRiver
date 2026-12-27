@@ -46,6 +46,12 @@ const vertex = /* glsl */ `
 
 const fragment = /* glsl */ `
   precision highp float;
+  uniform vec3 riverDepth;
+  uniform vec3 riverChannel;
+  uniform vec3 riverCurrent;
+  uniform vec3 riverCrest;
+  uniform vec3 riverRipple;
+  uniform vec3 riverSpray;
   uniform float time;
   varying vec2 surface;
   varying vec3 swell;
@@ -74,10 +80,10 @@ const fragment = /* glsl */ `
     float textureHeight = (drift - 0.5) * 0.14 + (ripple - 0.5) * 0.10
                         + (fleck - 0.5) * 0.055;
     float light = 0.36 + 2.3 * swell.x - 0.39 * swell.z - 0.16 * swell.y + textureHeight;
-    vec3 water = mix(vec3(0.025, 0.10, 0.14), vec3(0.037, 0.135, 0.20),
+    vec3 water = mix(riverDepth, riverChannel,
                      smoothstep(0.02, 0.14, light));
-    water = mix(water, vec3(0.073, 0.212, 0.29), smoothstep(0.32, 0.41, light));
-    water = mix(water, vec3(0.13, 0.32, 0.39), smoothstep(0.62, 0.75, light));
+    water = mix(water, riverCurrent, smoothstep(0.32, 0.41, light));
+    water = mix(water, riverCrest, smoothstep(0.62, 0.75, light));
 
     // Break the ribbons along the ridge into trails of foam on the back slope.
     float ridge = swell.z + textureHeight * 1.4;
@@ -86,11 +92,30 @@ const fragment = /* glsl */ `
     float bubbles = 0.48 * fleck + 0.32 * spray + 0.20 * ripple;
     float froth = smoothstep(0.57, 0.71, bubbles + crest * 0.13 - abs(ridge) * 0.38);
     float foam = crest * max(froth, line * (0.35 + bubbles));
-    water = mix(water, vec3(0.28, 0.47, 0.52), foam);
-    water = mix(water, vec3(0.49, 0.67, 0.68), foam * smoothstep(0.45, 0.7, bubbles));
+    water = mix(water, riverRipple, foam);
+    water = mix(water, riverSpray, foam * smoothstep(0.45, 0.7, bubbles));
     gl_FragColor = vec4(water, 1.0);
   }
 `;
+
+// Let the browser convert OKLab to sRGB once, outside the animation loop.
+function waterColors(container: HTMLElement) {
+  const styles = getComputedStyle(container);
+  const names = ['depth', 'channel', 'current', 'crest', 'ripple', 'spray'];
+  const canvas = document.createElement('canvas');
+  canvas.width = names.length;
+  canvas.height = 1;
+  const ctx = canvas.getContext('2d')!;
+  names.forEach((name, i) => {
+    ctx.fillStyle = styles.getPropertyValue(`--river-${name}`).trim();
+    ctx.fillRect(i, 0, 1, 1);
+  });
+  const pixels = ctx.getImageData(0, 0, names.length, 1).data;
+  return Object.fromEntries(names.map((name, i) => {
+    const rgb = Array.from(pixels.subarray(i * 4, i * 4 + 3), byte => byte / 255);
+    return [`river${name[0].toUpperCase()}${name.slice(1)}`, { value: rgb }];
+  }));
+}
 
 export default function RiverSurface() {
   const ref = useRef<HTMLDivElement>(null);
@@ -103,7 +128,7 @@ export default function RiverSurface() {
     const renderer = new Renderer({ canvas, dpr: Math.min(window.devicePixelRatio, 1.5) });
     const gl = renderer.gl;
     const geometry = new Plane(gl, { width: 2, height: 2.6, widthSegments: 214, heightSegments: 280 });
-    const uniforms = { time: { value: 0 }, aspect: { value: 1 } };
+    const uniforms = { ...waterColors(container), time: { value: 0 }, aspect: { value: 1 } };
     const program = new Program(gl, { vertex, fragment, uniforms, cullFace: false });
     const mesh = new Mesh(gl, { geometry, program });
     container.appendChild(canvas);

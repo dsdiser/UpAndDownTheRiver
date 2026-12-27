@@ -1,0 +1,18 @@
+/* The first six tones also shade the WebGL river, from trough to spray. */
+:root {
+  --river-depth: oklab(19% -0.013 -0.048);
+  --river-channel: oklab(25% -0.027 -0.057);
+  --river-current: oklab(35% -0.049 -0.056);
+  --river-crest: oklab(46% -0.069 -0.035);
+  --river-ripple: oklab(66% -0.085 -0.014);
+  --river-spray: oklab(86% -0.061 -0.006);
+
+  --river-mint: oklab(87% -0.126 0.015);
+  --river-mist: oklab(83% -0.033 -0.024);
+  --river-foam: oklab(98% -0.011 -0.003);
+  --river-sun: oklab(88% 0.018 0.123);
+
+  --river-panel: color-mix(in oklab, var(--river-depth) 95%, transparent);
+  --river-edge: color-mix(in oklab, var(--river-ripple) 65%, transparent);
+  --river-active: color-mix(in oklab, var(--river-depth) 74%, var(--river-mint));
+}

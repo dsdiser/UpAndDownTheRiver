@@ -20,10 +20,10 @@
   max-width: 60vw;
   max-height: min(80vh, 720px);
   overflow: hidden;
-  border: 1px solid rgba(184, 220, 255, 0.45);
+  border: 1px solid var(--river-edge);
   border-radius: 10px;
-  background: rgba(5, 25, 36, 0.98);
-  color: rgba(255, 255, 255, 0.94);
+  background: var(--river-depth);
+  color: var(--river-foam);
   box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
 }
 
@@ -79,7 +79,7 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  background: #102f40;
+  background: var(--river-current);
   font-size: 0.85rem;
   line-height: 24px;
   padding-top: 8px;
@@ -99,19 +99,19 @@
   width: 1%;
   min-width: 0;
   white-space: nowrap;
-  background: #0b2635;
+  background: var(--river-channel);
   text-align: left;
 }
 
 .table thead th:first-child {
   z-index: 3;
-  background: #0b2635;
+  background: var(--river-channel);
   padding: 0;
   border-right: 0;
 }
 
 .table thead .totalHeader {
-  background: #102f40;
+  background: var(--river-current);
 }
 
 .totalCell {
@@ -133,7 +133,7 @@
   position: absolute;
   right: 0;
   bottom: -4px;
-  color: rgba(255, 255, 255, 0.68);
+  color: var(--river-mist);
   font-size: 0.75rem;
   line-height: 1;
 }

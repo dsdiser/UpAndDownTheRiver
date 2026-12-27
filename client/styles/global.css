@@ -1,3 +1,5 @@
+@import './river.css';
+
 @font-face {
   font-family: 'WarioWare Inc';
   src: url('/fonts/Wariowareinc-BWWdn.ttf') format('truetype');
@@ -12,8 +14,8 @@
 :root {
   font-family: 'WarioWare Inc', 'Courier New', monospace;
   color-scheme: dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #061a24;
+  color: var(--river-foam);
+  background-color: var(--river-depth);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -24,12 +26,12 @@
 
 a {
   font-weight: 500;
-  color: #646cff;
+  color: var(--river-mint);
   text-decoration: inherit;
 }
 
 a:hover {
-  color: #535bf2;
+  color: var(--river-foam);
 }
 
 body {
@@ -64,13 +66,13 @@ button {
   font-size: 1em;
   font-weight: 500;
   font-family: inherit;
-  background-color: #1a1a1a;
+  background-color: var(--river-depth);
   cursor: pointer;
   transition: border-color 0.25s;
 }
 
 button:hover {
-  border-color: #646cff;
+  border-color: var(--river-mint);
 }
 
 button:focus,
@@ -86,10 +88,10 @@ button:focus-visible {
   min-width: 2.2rem;
   height: 1.8rem;
   padding: 0 0.55rem;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid var(--river-edge);
   border-radius: 5px;
-  background: rgba(26, 26, 26, 0.8);
-  color: rgba(255, 255, 255, 0.9);
+  background: var(--river-panel);
+  color: var(--river-foam);
   font: inherit;
   font-size: 0.75rem;
   letter-spacing: 0.08rem;
@@ -100,5 +102,5 @@ button:focus-visible {
 
 .toolbar-button:hover {
   border-color: rgba(255, 255, 255, 0.5);
-  color: rgba(255, 255, 255, 0.9);
+  color: var(--river-foam);
 }
