@@ -44,7 +44,6 @@
   width: var(--badge);
   transform: translate(-50%, -50%);
   --accent: var(--river-foam);
-
 }
 .seat[data-active=true] { --accent: var(--river-mint); }
 .seat[data-winner=true] { --accent: var(--river-sun); }
@@ -149,6 +148,29 @@
   display: flex;
   gap: clamp(11px, 2cqw, 22px);
   align-items: center;
+}
+/* Keep the input and its confirmation directly above the local avatar. */
+.bet {
+  position: absolute;
+  bottom: calc(100% + 26px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+}
+.bet :global(.lucide-play) { transform: translateX(2px); }
+@container (width < 340px) {
+  .bet {
+    --stepper-input-width: clamp(34px, 18cqw - 8px, 52px);
+    --stepper-arrow-width: 26px;
+    --stepper-confirm-width: 40px;
+  }
+}
+@container (height < 340px) {
+  .reference[data-betting=true] .spot { transform: translateY(-12cqh); }
+}
+@container (height < 260px) {
+  .bet { bottom: calc(100% + 18px); }
+  .reference[data-betting=true] .spot { transform: translateX(-112px); }
 }
 .lead {
   text-align: center;

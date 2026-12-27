@@ -76,7 +76,7 @@ export default function Game() {
   }
 
   return (
-    <div className={styles.gameScreen} data-playing={!!trick || phase === GameState.PlayingTricks}>
+    <div className={styles.gameScreen}>
       <PlayerSeats name={name} />
       {!trick && <Hand />}
       {!trick && announcement && phase === GameState.Betting && (

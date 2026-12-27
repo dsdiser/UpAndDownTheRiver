@@ -104,7 +104,8 @@
 
 .confirmButton {
   box-sizing: border-box;
-  width: 56px;
+  width: var(--stepper-confirm-width, 56px);
+  padding: 0;
   height: 48px;
   border: 0;
   border-left: 0;

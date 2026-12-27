@@ -15,11 +15,6 @@ import {
 import PlayTable from './PlayTable';
 import styles from './PlayerSeats.module.css';
 
-function CardFace({ face }: { face: string }) {
-  const [suit, rank] = face.split('_');
-  return <img src={`/images/cards/card_${face}.png`} alt={`${rank.replace(/^0/, '')} of ${suit}`} />;
-}
-
 function Offline({ until }: { until: number }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -68,20 +63,14 @@ export default function PlayerSeats({ name }: { name: (id: string) => string }) 
     const total = (result?.won ?? won)[id] ?? 0;
     const wins = result?.winner === id && result !== collected ? Math.max(0, total - 1) : total;
     return <>
-      <div className={styles.avatar}><Avatar userId={id} avatar={member?.avatar} /></div>
-      {betting && <b>{name(id)}</b>}
+      <div><Avatar userId={id} avatar={member?.avatar} /></div>
       {!member && deadlines[id] != null ? <Offline until={deadlines[id]} /> :
-        betting ? <span>Bet {bet} · Won {wins}</span> :
         <span title={`${wins} won / ${bet} bet`} aria-label={`${wins} tricks won, bet ${bet}`}>{wins} / {bet}</span>}
-      {betting && <span>{handSizes[id]} {handSizes[id] === 1 ? 'card' : 'cards'}</span>}
     </>;
   };
 
   return (
     <section className={styles.seatsContainer}>
-      {betting && <div className={styles.seatsGrid}>
-        {seats.map(id => <div key={id} className={styles.seat}>{renderPlayer(id)}</div>)}
-      </div>}
       {!result && waiting.length > 0 && <div className={styles.notice}>
         {seated ? `${waiting.length} waiting for the next deal` : 'You’ll join on the next deal'}
       </div>}
@@ -89,40 +78,18 @@ export default function PlayerSeats({ name }: { name: (id: string) => string }) 
         After the countdown, missing bets default to zero and the game plays legal cards for offline seats.
         {seated && blocked && <button className="toolbar-button" onClick={() => send({ type: MessageType.EndStalledGame })}>End Game</button>}
       </div>}
-      {!betting ? (
-        <PlayTable seats={seats} sizes={result?.sizes ?? handSizes} userId={userId} trick={trick}
-          trump={trump} active={highlighted} winner={result?.winner}
-          onCollected={() => setCollected(result)} round={roundLabel} renderPlayer={renderPlayer} name={name} />
-      ) : (
-        <div className={styles.center}>
-          <div className={styles.status}>
-            <div aria-live="polite">
-              <span>{roundLabel}</span>
-              {(!seated || submitted) && <h2>Waiting for bets</h2>}
-            </div>
-            {trump && <div className={styles.trump}>
-              <div><span>Trump</span><b>{trump.split('_')[0]}</b></div>
-              <CardFace face={trump} />
-            </div>}
-          </div>
-          <div className={styles.raft}>
-            <div className={styles.raftPlanks} aria-hidden="true">
-              {Array.from({ length: 5 }, (_, index) => <span className={styles.raftPlank} key={index} />)}
-              <div className={styles.raftCrossbar} />
-              <div className={styles.raftCrossbarBottom} />
-            </div>
-            {seated ? (
-              <NumberStepper id="raft-bet-input" label="predicted tricks" disabled={submitted}
-                min={0} max={handSize} value={bet} onChange={setBet}
-                confirm={{
-                  label: submitted ? 'Bet submitted' : 'Submit bet',
-                  onClick: () => send({ type: MessageType.BetPlaced, bet }),
-                  submitted,
-                }} />
-            ) : <span className={styles.empty}>Bidding</span>}
-          </div>
-        </div>
-      )}
+      <PlayTable seats={seats} sizes={result?.sizes ?? handSizes} userId={userId} trick={trick}
+        trump={trump} active={highlighted} winner={result?.winner}
+        onCollected={() => setCollected(result)} round={roundLabel} renderPlayer={renderPlayer} name={name}
+        betting={betting} betControls={betting && seated && (
+          <NumberStepper id="bet-input" label="predicted tricks" disabled={submitted}
+            min={0} max={handSize} value={bet} onChange={setBet}
+            confirm={{
+              label: submitted ? 'Bet submitted' : 'Submit bet',
+              onClick: () => send({ type: MessageType.BetPlaced, bet }),
+              submitted,
+            }} />
+        )} />
     </section>
   );
 }

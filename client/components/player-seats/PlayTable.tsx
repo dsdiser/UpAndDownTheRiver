@@ -14,6 +14,8 @@ type Props = {
   winner?: string;
   onCollected: () => void;
   round: string;
+  betting: boolean;
+  betControls?: ReactNode;
   renderPlayer: (id: string) => ReactNode;
   name: (id: string) => string;
 };
@@ -44,7 +46,7 @@ function Backs({ count }: { count: number }) {
 }
 
 export default function PlayTable({ seats, userId, sizes, trick, trump, active, winner,
-  onCollected, round, renderPlayer, name }: Props) {
+  onCollected, round, betting, betControls, renderPlayer, name }: Props) {
   const start = Math.max(0, seats.indexOf(userId));
   const position = (id: string) => seatPosition(seats.indexOf(id) - start, seats.length);
   const target = winner && position(winner);
@@ -65,7 +67,9 @@ export default function PlayTable({ seats, userId, sizes, trick, trump, active, 
           return (
             <div className={styles.seat} key={id} style={{ left: `${50 + x}%`, top: `${50 + y}%` }}
               role="group" aria-label={name(id)} data-active={id === active} data-winner={id === winner}>
-              {id !== userId && <Backs count={sizes[id] ?? 0} />}
+              {id === userId
+                ? betControls && <div className={styles.bet}>{betControls}</div>
+                : <Backs count={sizes[id] ?? 0} />}
               <div className={styles.badge}>{renderPlayer(id)}</div>
             </div>
           );
@@ -74,15 +78,17 @@ export default function PlayTable({ seats, userId, sizes, trick, trump, active, 
           <h2 aria-live="polite">
             {!winner && active === userId && <>Your turn<span className={styles.bounce}>!</span></>}
           </h2>
-          <div className={styles.reference}>
+          <div className={styles.reference} data-betting={!!betControls}>
             <div className={styles.spot}>
               <span>Trump</span>
               {trump && <CardFace face={trump} />}
             </div>
-            <div className={styles.lead}>
-              Lead
-              <strong>{trick.length ? trick[0].card.split('_')[0] : 'Any suit'}</strong>
-            </div>
+            {!betting && (
+              <div className={styles.lead}>
+                Lead
+                <strong>{trick.length ? trick[0].card.split('_')[0] : 'Any suit'}</strong>
+              </div>
+            )}
           </div>
           <div className={styles.play} aria-label="Cards in play" data-complete={!!winner}>
             <div className={styles.cards} style={target ? {
