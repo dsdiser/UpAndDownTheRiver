@@ -20,7 +20,6 @@ export const trickResultAtom = atom<{
   cards: PlayedCard[];
   winner: string;
   trump: string | null;
-  round: number;
   order: string[];
   sizes: Record<string, number>;
   bets: Record<string, number | null>;

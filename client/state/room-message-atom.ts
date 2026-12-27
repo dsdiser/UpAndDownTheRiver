@@ -104,7 +104,6 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
         cards: resolvedMessage.completedTrick,
         winner: resolvedMessage.winnerId,
         trump: get(trumpCardAtom),
-        round: get(gameRoundAtom)?.number ?? 1,
         order: get(seatOrderAtom),
         sizes: get(playerHandSizesAtom),
         bets: get(playerBetsAtom),

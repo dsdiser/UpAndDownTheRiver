@@ -39,6 +39,12 @@
   outline: none;
 }
 
+.roomCode {
+  line-height: 1;
+  /* The pixel font leaves extra space below its uppercase glyphs. */
+  transform: translateY(0.16em);
+}
+
 .eyeIcon {
   display: inline-flex;
   align-items: center;

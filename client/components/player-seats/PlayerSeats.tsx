@@ -8,7 +8,7 @@ import { WebsocketContext } from '../../context/WebsocketContext';
 import { roomMembersAtom, userAtom } from '../../state/userAtoms';
 import { gameStateAtom } from '../../state/gameStateAtom';
 import {
-  activePlayerIdAtom, currentTrickAtom, currentUserBetAtom, gameRoundAtom, handSizeAtom,
+  activePlayerIdAtom, currentTrickAtom, currentUserBetAtom, handSizeAtom,
   playerBetsAtom, playerHandSizesAtom, reconnectUntilAtom, roundTricksWonAtom,
   seatOrderAtom, trickResultAtom, trumpCardAtom,
 } from '../../state/gameAtoms';
@@ -36,7 +36,6 @@ export default function PlayerSeats({ name }: { name: (id: string) => string }) 
   const [bet, setBet] = useAtom(currentUserBetAtom);
   const handSize = useAtomValue(handSizeAtom);
   const send = useContext(WebsocketContext);
-  const round = useAtomValue(gameRoundAtom);
   const result = useAtomValue(trickResultAtom);
   const [collected, setCollected] = useState<typeof result>(null);
   const active = useAtomValue(activePlayerIdAtom);
@@ -54,8 +53,6 @@ export default function PlayerSeats({ name }: { name: (id: string) => string }) 
   const pending = Object.keys(deadlines).filter(id => seats.includes(id) && deadlines[id] > 0);
   const blocked = pending.some(id => betting ? bets[id] == null : active === id);
   const highlighted = result?.winner ?? (!betting ? active : null);
-  const number = result?.round ?? round?.number ?? 1;
-  const roundLabel = `Round ${number}${round?.count ? ` of ${round.count}` : ''}`;
   const renderPlayer = (id: string) => {
     const member = members.find(m => m.id === id);
     const bet = (result?.bets ?? bets)[id] ?? '–';
@@ -65,7 +62,7 @@ export default function PlayerSeats({ name }: { name: (id: string) => string }) 
     return <>
       <div><Avatar userId={id} avatar={member?.avatar} /></div>
       {!member && deadlines[id] != null ? <Offline until={deadlines[id]} /> :
-        <span title={`${wins} won / ${bet} bet`} aria-label={`${wins} tricks won, bet ${bet}`}>{wins} / {bet}</span>}
+        !betting && <span title={`${wins} won / ${bet} bet`} aria-label={`${wins} tricks won, bet ${bet}`}>{wins} / {bet}</span>}
     </>;
   };
 
@@ -80,8 +77,9 @@ export default function PlayerSeats({ name }: { name: (id: string) => string }) 
       </div>}
       <PlayTable seats={seats} sizes={result?.sizes ?? handSizes} userId={userId} trick={trick}
         trump={trump} active={highlighted} winner={result?.winner}
-        onCollected={() => setCollected(result)} round={roundLabel} renderPlayer={renderPlayer} name={name}
-        betting={betting} betControls={betting && seated && (
+        onCollected={() => setCollected(result)} renderPlayer={renderPlayer} name={name}
+        betting={betting} canBet={betting && seated && !submitted}
+        betControls={betting && seated && (
           <NumberStepper id="bet-input" label="predicted tricks" disabled={submitted}
             min={0} max={handSize} value={bet} onChange={setBet}
             confirm={{

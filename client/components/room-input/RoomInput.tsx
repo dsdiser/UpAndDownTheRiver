@@ -54,7 +54,7 @@ const RoomInput: React.FC<RoomInputProps> = ({ initialRoomId = '' }) => {
           : `${isRoomIdVisible ? 'Room ID ' + roomId + '. Hide ID or expand controls' : 'Room ID hidden. Show ID or expand controls'}`}
         title={isExpanded ? 'Collapse room ID' : `Room ${roomId}`}
       >
-        {isExpanded ? 'Room ID' : isRoomIdVisible ? roomId : '••••'}
+        <span className={styles.roomCode}>{isExpanded ? 'Room ID' : isRoomIdVisible ? roomId : '••••'}</span>
         {!isExpanded && (
           <span className={styles.eyeIcon} aria-hidden="true">
             {isRoomIdVisible ? <Eye size={14} /> : <EyeOff size={14} />}

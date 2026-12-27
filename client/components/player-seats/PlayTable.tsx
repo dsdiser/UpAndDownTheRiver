@@ -13,8 +13,8 @@ type Props = {
   active: string | null;
   winner?: string;
   onCollected: () => void;
-  round: string;
   betting: boolean;
+  canBet: boolean;
   betControls?: ReactNode;
   renderPlayer: (id: string) => ReactNode;
   name: (id: string) => string;
@@ -25,6 +25,8 @@ function seatPosition(index: number, count: number) {
   const angle = 2 * Math.PI * index / count;
   return { x: -49 * Math.sin(angle), y: 49 * Math.cos(angle) };
 }
+
+const arrowPath = 'M0 0h3v1h1v1h1v1h1v1h1v1H6v1H5v1H4v1H3v1H0V8h1V7h1V6h1V5h1V4H3V3H2V2H1V1H0Z';
 
 function CardFace({ face }: { face: string }) {
   const [suit, rank] = face.split('_');
@@ -46,39 +48,45 @@ function Backs({ count }: { count: number }) {
 }
 
 export default function PlayTable({ seats, userId, sizes, trick, trump, active, winner,
-  onCollected, round, betting, betControls, renderPlayer, name }: Props) {
+  onCollected, betting, canBet, betControls, renderPlayer, name }: Props) {
   const start = Math.max(0, seats.indexOf(userId));
   const position = (id: string) => seatPosition(seats.indexOf(id) - start, seats.length);
   const target = winner && position(winner);
   return (
     <div className={styles.stage}>
-      <div className={styles.direction}>
-        {round}
-        <svg viewBox="0 0 68 22" width="68" height="22" fill="none" stroke="currentColor"
-          strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Clockwise play">
-          <path d="M3 17Q33 -6 64 17M61 6L64 17L52 18" />
-        </svg>
-        Clockwise
-      </div>
       <div className={styles.oval}>
         <PixelTable />
+        {!betting && seats.length > 1 && (
+          <div role="img" aria-label="Play proceeds clockwise" data-crowded={seats.length >= 7}>
+            {seats.map((id, i) => (
+              <div key={id} className={styles.chevron}
+                style={{ '--angle': `${(i - start + .5) / seats.length}turn` } as CSSProperties}
+                data-next={!winner && id === active}
+                data-pulse={!winner && id === trick.at(-1)?.userId}>
+                <svg viewBox="0 0 13 9" fill="currentColor" aria-hidden="true">
+                  <path d={arrowPath} />
+                  <path transform="translate(6)" d={arrowPath} />
+                </svg>
+              </div>
+            ))}
+          </div>
+        )}
         {seats.map(id => {
           const { x, y } = position(id);
           return (
             <div className={styles.seat} key={id} style={{ left: `${50 + x}%`, top: `${50 + y}%` }}
               role="group" aria-label={name(id)} data-active={id === active} data-winner={id === winner}>
-              {id === userId
-                ? betControls && <div className={styles.bet}>{betControls}</div>
-                : <Backs count={sizes[id] ?? 0} />}
+              {id !== userId && <Backs count={sizes[id] ?? 0} />}
               <div className={styles.badge}>{renderPlayer(id)}</div>
             </div>
           );
         })}
-        <div className={styles.middle}>
+        <div className={styles.middle} data-betting={betting}>
           <h2 aria-live="polite">
-            {!winner && active === userId && <>Your turn<span className={styles.bounce}>!</span></>}
+            {(canBet || (!betting && !winner && active === userId)) &&
+              <>{canBet ? 'Place your bet' : 'Your turn'}<span className={styles.bounce}>!</span></>}
           </h2>
-          <div className={styles.reference} data-betting={!!betControls}>
+          <div className={styles.reference}>
             <div className={styles.spot}>
               <span>Trump</span>
               {trump && <CardFace face={trump} />}
@@ -90,6 +98,7 @@ export default function PlayTable({ seats, userId, sizes, trick, trump, active, 
               </div>
             )}
           </div>
+          {betControls && <div className={styles.bet}>{betControls}</div>}
           <div className={styles.play} aria-label="Cards in play" data-complete={!!winner}>
             <div className={styles.cards} style={target ? {
               '--winner-x': `${target.x}cqw`, '--winner-y': `${target.y}cqh`,
