@@ -6,59 +6,6 @@
   --badge: clamp(80px, 13vw, 118px);
 }
 
-@property --rail-progress {
-  syntax: "<number>";
-  inherits: false;
-  initial-value: 0;
-}
-
-/* One marker halfway between adjacent seats, tangent to the inner rail. */
-.chevron {
-  /* Animate the ellipse parameter so position and tangent change together. */
-  --arc: 12deg;
-  --bearing: calc(var(--angle) + var(--arc) * var(--rail-progress, 0));
-  --rim: clamp(22px, 13cqmin, 85px);
-  --rx: calc(50cqw - var(--rim));
-  --ry: calc(48cqh - var(--rim));
-  position: absolute;
-  left: calc(50% - var(--rx) * sin(var(--bearing)));
-  top: calc(48% + var(--ry) * cos(var(--bearing)));
-  transform: translate(-50%, -50%) rotate(atan2(
-    calc(-1 * var(--ry) * sin(var(--bearing))),
-    calc(-1 * var(--rx) * cos(var(--bearing)))));
-  width: clamp(12px, 5cqmin, 28px);
-  color: var(--river-ripple);
-  pointer-events: none;
-}
-/* Leave more space for played cards at crowded tables. */
-[data-crowded=true] .chevron {
-  --arc: 7deg;
-  --rim: clamp(18px, 8.5cqmin, 58px);
-  filter: drop-shadow(0 1px 1px var(--river-depth));
-}
-@container (height < 230px) and (width > 410px) {
-  .chevron { --rx: calc(50cqw - 36px); --ry: calc(48cqh - 16px); }
-}
-.chevron svg {
-  display: block;
-  width: 100%;
-  shape-rendering: crispEdges;
-}
-.chevron[data-next=true] {
-  color: var(--river-mint);
-  filter: drop-shadow(0 0 3px var(--river-depth));
-}
-@media (prefers-reduced-motion: no-preference) {
-  .chevron[data-pulse=true] { animation: pass .56s ease-in-out; }
-  @keyframes pass {
-    from { --rail-progress: -1; color: var(--river-mint); opacity: 0; }
-    35% { color: var(--river-foam); opacity: 1; }
-    85% { --rail-progress: 1; opacity: 0; }
-    86% { --rail-progress: 0; opacity: 0; }
-    to { --rail-progress: 0; opacity: 1; }
-  }
-}
-
 .oval {
   position: absolute;
   inset: clamp(84px, 21cqh, 124px) calc(var(--badge) / 2) 42px;

@@ -26,8 +26,6 @@ function seatPosition(index: number, count: number) {
   return { x: -49 * Math.sin(angle), y: 49 * Math.cos(angle) };
 }
 
-const arrowPath = 'M0 0h3v1h1v1h1v1h1v1h1v1H6v1H5v1H4v1H3v1H0V8h1V7h1V6h1V5h1V4H3V3H2V2H1V1H0Z';
-
 function CardFace({ face }: { face: string }) {
   const [suit, rank] = face.split('_');
   return <img src={`/images/cards/card_${face}.png`} alt={`${rank.replace(/^0/, '')} of ${suit}`} />;
@@ -56,21 +54,6 @@ export default function PlayTable({ seats, userId, sizes, trick, trump, active, 
     <div className={styles.stage}>
       <div className={styles.oval}>
         <PixelTable />
-        {!betting && seats.length > 1 && (
-          <div role="img" aria-label="Play proceeds clockwise" data-crowded={seats.length >= 7}>
-            {seats.map((id, i) => (
-              <div key={id} className={styles.chevron}
-                style={{ '--angle': `${(i - start + .5) / seats.length}turn` } as CSSProperties}
-                data-next={!winner && id === active}
-                data-pulse={!winner && id === trick.at(-1)?.userId}>
-                <svg viewBox="0 0 13 9" fill="currentColor" aria-hidden="true">
-                  <path d={arrowPath} />
-                  <path transform="translate(6)" d={arrowPath} />
-                </svg>
-              </div>
-            ))}
-          </div>
-        )}
         {seats.map(id => {
           const { x, y } = position(id);
           return (
