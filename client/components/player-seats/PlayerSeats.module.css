@@ -93,17 +93,6 @@
 .avatar > div { width: 36px; height: 36px; }
 .seat span { font: 12px/1.45 system-ui, sans-serif; color: var(--river-mist); }
 .seat strong { font-size: 13px; color: var(--river-sun); }
-.seat[data-active=true] {
-  border-color: var(--river-mint);
-  background: var(--river-active);
-  box-shadow: inset 0 -3px var(--river-mint);
-}
-.seat[data-winner=true] {
-  border-color: var(--river-sun);
-  color: var(--river-sun);
-  background: #43351d;
-  box-shadow: inset 0 -3px var(--river-sun);
-}
 .notice {
   background: var(--river-panel);
   padding: 6px 12px;
@@ -136,51 +125,21 @@
 .status h2 { margin: 2px 0 0; font-size: clamp(16px, 4vw, 21px); line-height: 1.15; }
 .trump { display: flex; align-items: center; gap: 10px; text-align: right; }
 .trump b { display: block; text-transform: capitalize; }
-.trump img { width: 40px; }
-.trump img, .trick img { image-rendering: pixelated; display: block; border-radius: 4px; }
+.trump img { width: 40px; image-rendering: pixelated; display: block; border-radius: 4px; }
 .raft { max-width: 406px; }
-.raft[data-large=true] { max-width: 620px; }
-.trick {
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  width: calc(100% - 64px);
-  padding: 38px 0;
-}
-.trick figure { margin: 0; width: min(64px, (100% - 18px) / 4); }
-@media (min-width: 596px) { .raft[data-large=true] figure { width: min(64px, (100% - 42px) / 8); } }
-.trick img { width: 100%; box-shadow: 0 4px 7px #0006; }
-.trick figcaption, .empty, .hint {
-  background: var(--river-panel);
-  border-radius: 6px;
-  line-height: 1.55;
-  font-size: 13px;
-}
-.trick figcaption { margin-top: 5px; white-space: nowrap; }
-.trick [data-winner=true] img { outline: 3px solid var(--river-sun); box-shadow: 0 0 16px var(--river-sun); }
-.trick [data-winner=true] figcaption { color: var(--river-depth); background: var(--river-sun); }
-.hint, .empty { padding: 3px 12px; font-size: 15px; }
-.hint:empty { display: none; }
+.empty { background: var(--river-panel); border-radius: 6px; padding: 3px 12px; font-size: 15px; }
 @media (max-width: 850px) {
   .seat { flex-basis: min(112px, (100% - 24px) / 4); font-size: 14px; padding: 5px 0; }
   .seat span { font-size: clamp(9px, 2.8vw, 12px); }
   .avatar > div { width: 26px; height: 26px; }
 }
-@media (max-width: 595px) {
-  .trick figure { width: min(56px, (100% - 18px) / 4); }
-  .trick figcaption { font-size: clamp(10px, 3vw, 12px); }
-}
 @media (max-height: 700px) {
-  .avatar { display: none; }
+  .seat .avatar { display: none; }
   .seatsContainer { gap: 6px; }
   .seat { padding: 3px 0; }
   .seat span:last-child { display: none; }
   .trump img { width: 28px; }
   .status { padding: 3px 12px; }
   .raft { min-height: 124px; }
-  .trick { padding: 26px 0; }
-  .trick figure { max-width: 44px; }
-  .trick figcaption { font-size: 10px; }
   .center { gap: 0; }
 }

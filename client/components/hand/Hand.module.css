@@ -4,7 +4,7 @@
   justify-content: center;
   z-index: 50;
   padding-top: 14px;
-  --card-width: clamp(58px, min(16vw, 16vh), 150px);
+  --card-width: var(--hand-width, clamp(58px, min(16vw, 16vh), 150px));
 }
 
 .handContainer > div {

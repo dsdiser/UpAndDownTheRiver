@@ -68,3 +68,22 @@
     12%, 80% { opacity: 1; }
   }
 }
+
+/* Keep the table stationary when a player runs out of cards. */
+.gameScreen[data-playing=true] {
+  --hand-width: clamp(52px, min(16vw, 13vh), 142px);
+  display: grid;
+  grid-template-columns: 100%;
+  grid-template-rows: minmax(310px, 1fr) calc(1.4 * var(--hand-width) + 14px);
+  justify-items: center;
+  align-items: stretch;
+  gap: 0;
+}
+
+@media (max-height: 500px) and (min-width: 540px) {
+  .gameScreen[data-playing=true] {
+    inset-block-start: 0;
+    --hand-width: clamp(42px, 12vh, 55px);
+    grid-template-rows: minmax(236px, 1fr) calc(1.4 * var(--hand-width) + 14px);
+  }
+}

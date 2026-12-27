@@ -22,5 +22,8 @@ export const trickResultAtom = atom<{
   trump: string | null;
   round: number;
   order: string[];
+  sizes: Record<string, number>;
+  bets: Record<string, number | null>;
+  won: Record<string, number>;
 } | null>(null);
 export const roundAnnouncementAtom = atom<number | null>(null);
