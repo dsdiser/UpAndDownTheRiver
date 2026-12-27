@@ -8,7 +8,7 @@
 
 .oval {
   position: absolute;
-  inset: clamp(84px, 21cqh, 124px) calc(var(--badge) / 2) 42px;
+  inset: clamp(62px, 16cqh, 96px) calc(var(--badge) / 2) 42px;
   container-type: size;
   isolation: isolate;
 }
@@ -250,8 +250,11 @@
   .badge span { font-size: 12px; padding-inline: 4px; }
   .oval { bottom: 40px; }
 }
+@media (orientation: portrait) {
+  .oval { inset-inline: 26px; }
+}
 @container (width < 520px) {
-  .oval { inset-inline: 32px; }
+  .oval { inset: 58px 24px 36px; }
   .seat { width: 68px; }
   .backs { height: 35px; }
   .middle { --card: min(11cqw, 13cqh); }
@@ -267,7 +270,7 @@
 
 @media (max-height: 500px) and (min-width: 540px) {
   .stage { flex-basis: 236px; }
-  .oval { inset: 69px 47px 19px; }
+  .oval { inset: 48px 47px 19px; }
   .backs { height: 25px; }
   .seat { width: 84px; }
   .seat, .middle { --icon: 24px; }
@@ -297,6 +300,8 @@
   .seat, .middle { --icon: 22px; }
   .badge span { font-size: 10px; padding-inline: 2px; }
   .middle h2 { font-size: 14px; }
+}
+@container (width < 295px) {
   .lead { font-size: 8px; }
 }
 @container (height < 190px) and (width > 410px) {
@@ -304,7 +309,7 @@
   .seat, .middle { --icon: 21px; }
 }
 @media (max-width: 539px) and (max-height: 560px) {
-  .oval { inset-block: 72px 30px; }
+  .oval { inset-block: 46px 30px; }
   .backs { height: 23px; }
   .seat, .middle { --icon: 21px; }
   .middle { --card: min(10cqw, 10cqh); }

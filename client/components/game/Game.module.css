@@ -80,9 +80,13 @@
   gap: 0;
 }
 
+/* On wide screens the top seat fits between the corner controls. */
+@media (min-width: 540px) {
+  .gameScreen { inset-block-start: 0; }
+}
+
 @media (max-height: 500px) and (min-width: 540px) {
   .gameScreen {
-    inset-block-start: 0;
     --hand-width: clamp(42px, 12vh, 55px);
     grid-template-rows: minmax(236px, 1fr) calc(1.4 * var(--hand-width) + 14px);
   }
