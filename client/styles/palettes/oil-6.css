@@ -1,0 +1,30 @@
+/* https://lospec.com/palette-list/oil-6 */
+:root {
+  --river-depth: #272744;
+  --river-channel: #494d7e;
+  --river-current: #8b6d9c;
+  --river-crest: #c69fa5;
+  --river-ripple: #f2d3ab;
+  --river-spray: #fbf5ef;
+  --river-mint: #f2d3ab;
+  --river-mist: #c69fa5;
+  --river-foam: #fbf5ef;
+  --river-sun: #f2d3ab;
+
+  --koi-ink: #272744;
+  --koi-shadow: #272744;
+  --koi-red: #8b6d9c;
+  --koi-gold: #fbf5ef;
+  --koi-orange: #c69fa5;
+  --koi-shade: #8b6d9c;
+  --koi-trim: #f2d3ab;
+  --koi-deep: #272744;
+  --koi-edge: #c69fa5;
+  --koi-felt: #494d7e;
+  --koi-scales: #8b6d9c;
+  --koi-spot: #8b6d9c;
+  --koi-fin: #c69fa5;
+  --koi-pearl: #fbf5ef;
+  --koi-belly: #f2d3ab;
+  --koi-wake: #f2d3ab;
+}

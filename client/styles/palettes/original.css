@@ -1,0 +1,31 @@
+/* The first six tones also shade the WebGL river, from trough to spray. */
+:root {
+  --river-depth: oklab(19% -0.013 -0.048);
+  --river-channel: oklab(25% -0.027 -0.057);
+  --river-current: oklab(35% -0.049 -0.056);
+  --river-crest: oklab(46% -0.069 -0.035);
+  --river-ripple: oklab(66% -0.085 -0.014);
+  --river-spray: oklab(86% -0.061 -0.006);
+
+  --river-mint: oklab(87% -0.126 0.015);
+  --river-mist: oklab(83% -0.033 -0.024);
+  --river-foam: oklab(98% -0.011 -0.003);
+  --river-sun: oklab(88% 0.018 0.123);
+
+  --koi-ink: #17122b;
+  --koi-shadow: #6c1836;
+  --koi-red: #e53a20;
+  --koi-gold: #ffdd63;
+  --koi-orange: #ff5625;
+  --koi-shade: #9d1630;
+  --koi-trim: #ffc139;
+  --koi-deep: #061941;
+  --koi-edge: #12898f;
+  --koi-felt: #134c6d;
+  --koi-scales: #3c87a8;
+  --koi-spot: #ff4025;
+  --koi-fin: #ff9a17;
+  --koi-pearl: #fffadf;
+  --koi-belly: #ffcb9b;
+  --koi-wake: #64e1e0;
+}
