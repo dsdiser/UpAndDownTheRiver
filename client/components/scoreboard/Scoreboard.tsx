@@ -5,6 +5,7 @@ import { useAtomValue } from 'jotai';
 import { X } from 'lucide-react';
 import { gameRoundAtom, playerBetsAtom, roundHistoryAtom, scoresAtom } from '../../state/gameAtoms';
 import { lobbyRoundCountAtom, roomMembersAtom, userAtom } from '../../state/userAtoms';
+import modalStyles from '../ModalClose.module.css';
 import styles from './Scoreboard.module.css';
 
 function Total({ points }: { points: number }) {
@@ -124,7 +125,7 @@ const Scoreboard: React.FC<ScoreboardProps> = ({ buttonClassName }) => {
   }, [isOpen]);
 
   const closeButton = (
-    <button ref={closeRef} type="button" className={styles.closeButton} onClick={() => {
+    <button ref={closeRef} type="button" className={modalStyles.closeButton} onClick={() => {
       setIsOpen(false);
       triggerRef.current?.focus();
     }} aria-label="Close scoreboard"><X aria-hidden="true" /></button>

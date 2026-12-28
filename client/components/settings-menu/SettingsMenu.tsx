@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import RoundCount from '../round-count/RoundCount';
 import styles from './SettingsMenu.module.css';
 
-export default function SettingsMenu({ showAbout }: { showAbout: boolean }) {
+export default function SettingsMenu({ showAbout, onHelp }: { showAbout: boolean; onHelp: () => void }) {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -46,6 +46,11 @@ export default function SettingsMenu({ showAbout }: { showAbout: boolean }) {
         <div className={styles.roundsRow}>
           <RoundCount id="settings-round-count" />
         </div>
+        <button type="button" className={styles.help} aria-haspopup="dialog" onClick={() => {
+          setOpen(false);
+          button.current?.focus();
+          onHelp();
+        }}>How to Play</button>
         {showAbout && <a className={styles.aboutLink} href="/about.html">About</a>}
       </div>
     </div>

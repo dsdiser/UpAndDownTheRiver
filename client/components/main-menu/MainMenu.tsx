@@ -10,9 +10,10 @@ import RoundCount from '../round-count/RoundCount';
 
 interface MainMenuProps {
   isConnected: boolean;
+  onHelp: () => void;
 }
 
-const MainMenu: React.FC<MainMenuProps> = ({ isConnected }) => {
+const MainMenu: React.FC<MainMenuProps> = ({ isConnected, onHelp }) => {
   const send = useContext(WebsocketContext);
   const roomMembers = useAtomValue(roomMembersAtom);
   const [requestSent, setRequestSent] = useState(false);
@@ -40,13 +41,16 @@ const MainMenu: React.FC<MainMenuProps> = ({ isConnected }) => {
         <RoundCount id="lobby-round-count" disabled={!isConnected || requestSent} />
       </div>
 
-      <button
-        className={styles.startButton}
-        onClick={handleStartGame}
-        disabled={!isConnected || requestSent || roomMembers.length < 1}
-      >
-        {requestSent ? 'Starting Game...' : 'Start Game'}
-      </button>
+      <div className={styles.actions}>
+        <button type="button" className={styles.help} onClick={onHelp} aria-haspopup="dialog">How to Play</button>
+        <button
+          className={styles.startButton}
+          onClick={handleStartGame}
+          disabled={!isConnected || requestSent || roomMembers.length < 1}
+        >
+          {requestSent ? 'Starting Game...' : 'Start Game'}
+        </button>
+      </div>
     </motion.div>
   );
 };

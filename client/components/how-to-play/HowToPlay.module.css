@@ -1,0 +1,75 @@
+.dialog {
+  box-sizing: border-box;
+  width: min(532px, 94vw);
+  max-width: none;
+  max-height: 94dvh;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--river-edge);
+  border-radius: 18px;
+  background: var(--river-depth);
+  color: var(--river-foam);
+  box-shadow: 0 16px 60px #0007;
+  text-align: left;
+  overscroll-behavior: contain;
+}
+
+.dialog::backdrop {
+  background: color-mix(in srgb, var(--river-depth) 66%, transparent);
+}
+
+.content {
+  display: grid;
+  padding: 16px clamp(14px, 4vw, 24px) 20px;
+  gap: 12px;
+}
+
+.content h2, .content h3, .content p { margin: 0; }
+.content h2 { font-size: 28px; }
+.content h3 { color: var(--river-mint); font-size: 19px; }
+.content p { font: 14px/1.42 system-ui, sans-serif; margin-top: 4px; }
+.content p + p { margin-top: 8px; }
+.content strong, .feedback { color: var(--river-mint); }
+.example {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--river-channel);
+  text-align: center;
+}
+
+.demo {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  max-width: 320px;
+  margin: 8px auto 10px;
+  --stepper-input-width: 36px;
+  --stepper-height: 44px;
+  --stepper-frame-shadow: 0 0 0 2px var(--river-foam), 0 4px 0 3px var(--river-depth);
+}
+
+.demo > div {
+  display: grid;
+  grid-template-rows: auto 80px;
+  place-items: center;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.demo img { width: 56px; height: 80px; object-fit: cover; image-rendering: pixelated; }
+.demo input { font-family: system-ui, sans-serif; color: var(--river-depth); }
+.content .feedback { font-weight: 700; }
+.done {
+  justify-self: center;
+  padding: 9px 34px;
+  border-radius: 999px;
+  background: var(--river-mint);
+  color: var(--river-depth);
+  font-weight: 700;
+}
+
+@media (max-width: 420px), (max-height: 750px) {
+  .content { gap: 7px; padding-block: 10px 14px; }
+  .content p { line-height: 1.35; }
+  .example { padding: 10px; }
+  .demo { margin-block: 6px; }
+}

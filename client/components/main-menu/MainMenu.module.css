@@ -72,3 +72,18 @@
 @media (prefers-reduced-motion: no-preference) {
   .startButton:active, .startButton:disabled { transform: scale(.92); }
 }
+
+.actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.help {
+  background: transparent;
+  border: 1px solid var(--river-edge);
+  border-radius: 999px;
+  color: var(--river-mint);
+  padding: 8px 14px;
+}

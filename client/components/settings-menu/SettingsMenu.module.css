@@ -98,3 +98,10 @@
   color: var(--river-spray);
   text-decoration: underline;
 }
+
+.help {
+  padding: 4px 10px;
+  background: transparent;
+  color: var(--river-mint);
+  text-decoration: underline;
+}

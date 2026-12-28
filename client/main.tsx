@@ -15,6 +15,7 @@ import { AvatarOverlay } from './components/avatar-overlay/AvatarOverlay';
 import LoadingScreen from './components/loading-screen/LoadingScreen';
 import RoomInput from './components/room-input/RoomInput';
 import SettingsMenu from './components/settings-menu/SettingsMenu';
+import HowToPlay from './components/how-to-play/HowToPlay';
 import MainMenu from './components/main-menu/MainMenu';
 import Game from './components/game/Game';
 import { preloadCardImages } from './types/cards';
@@ -44,6 +45,8 @@ const RiverApp: React.FC = () => {
   const user = useAtomValue(userAtom);
   const roomMembers = useAtomValue(roomMembersAtom);
   const gameState = useAtomValue(gameStateAtom);
+  const [showHelp, setShowHelp] = React.useState(false);
+  const openHelp = () => setShowHelp(true);
   const { send, connectionStatus, connectionError } = useWebsocket(instanceId);
 
   const debugOverlay = import.meta.env.DEV && !inIframe && (
@@ -77,7 +80,8 @@ const RiverApp: React.FC = () => {
   return (
     <WebsocketContext.Provider value={send}>
       <RoomInput initialRoomId={instanceId} />
-      <SettingsMenu showAbout={!inIframe} />
+      <SettingsMenu showAbout={!inIframe} onHelp={openHelp} />
+      {showHelp && <HowToPlay onClose={() => setShowHelp(false)} />}
       {gameState === GameState.WaitingForPlayers && (
         <AvatarOverlay
           users={roomMembers.map((m) => ({ id: m.id, avatar: m.avatar }))}
@@ -88,7 +92,7 @@ const RiverApp: React.FC = () => {
       <div className={appStyles.app}>
         <AnimatePresence initial={false}>
           {gameState === GameState.WaitingForPlayers ? (
-            <MainMenu key="lobby" isConnected={connectionStatus === WebSocket.OPEN} />
+            <MainMenu key="lobby" onHelp={openHelp} isConnected={connectionStatus === WebSocket.OPEN} />
           ) : (
             <Game key="game" />
           )}
