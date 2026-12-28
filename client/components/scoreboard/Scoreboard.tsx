@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { animate, motion, useReducedMotion } from 'motion/react';
 import { createPortal } from 'react-dom';
 import { useAtomValue } from 'jotai';
 import { X } from 'lucide-react';
@@ -6,12 +7,23 @@ import { gameRoundAtom, playerBetsAtom, roundHistoryAtom, scoresAtom } from '../
 import { lobbyRoundCountAtom, roomMembersAtom, userAtom } from '../../state/userAtoms';
 import styles from './Scoreboard.module.css';
 
-interface ScoreboardProps {
-  buttonClassName?: string;
+function Total({ points }: { points: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const reduce = useReducedMotion();
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || reduce) return;
+    const count = animate(0, points, {
+      duration: .65, delay: .36,
+      onUpdate: n => { el.textContent = String(Math.round(n)); },
+    });
+    return () => count.stop();
+  }, [points, reduce]);
+  return <span aria-hidden="true" ref={ref}>{reduce ? points : 0}</span>;
 }
 
-const Scoreboard: React.FC<ScoreboardProps> = ({ buttonClassName }) => {
-  const [isOpen, setIsOpen] = useState(false);
+export function ScoreTable({ final = false }: { final?: boolean }) {
+  const reduce = useReducedMotion();
   const history = useAtomValue(roundHistoryAtom);
   const scores = useAtomValue(scoresAtom);
   const playerBets = useAtomValue(playerBetsAtom);
@@ -19,23 +31,84 @@ const Scoreboard: React.FC<ScoreboardProps> = ({ buttonClassName }) => {
   const lobbyRoundCount = useAtomValue(lobbyRoundCountAtom);
   const members = useAtomValue(roomMembersAtom);
   const user = useAtomValue(userAtom);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
 
-  const playerIds = useMemo(() => {
-    if (!gameRound) return members.map(({ id }) => id);
-    return [...new Set([...Object.keys(scores), ...history.flatMap((round) => Object.keys(round.playerScores))])];
-  }, [gameRound, members, scores, history]);
+  const ids = gameRound
+    ? [...new Set([...Object.keys(scores), ...history.flatMap(round => Object.keys(round.playerScores))])]
+    : members.map(member => member.id);
+  // Assign names before sorting so players keep their original numbers.
+  const rows = ids.map((id, index) => {
+    const last = history.findLast(round => round.playerScores[id])?.playerScores[id];
+    return {
+      id,
+      name: id === user?.id ? 'You' : `Player ${index + 1}`,
+      points: last ? scores[id] ?? last.cumulativeScore : null,
+    };
+  });
+  if (final) rows.sort((a, b) => (b.points ?? -1) - (a.points ?? -1));
 
-  const playerName = (id: string, index: number) => {
-    if (id === user?.id) return 'You';
-    return `Player ${index + 1}`;
-  };
-  const historyByRound = new Map(history.map((round) => [round.roundNumber, round.playerScores]));
+  const historyByRound = new Map(history.map(round => [round.roundNumber, round.playerScores]));
   const roundCount = gameRound
     ? Math.max(gameRound.count ?? gameRound.number, history.at(-1)?.roundNumber ?? 0)
     : lobbyRoundCount;
   const roundNumbers = Array.from({ length: roundCount }, (_, index) => index + 1);
+
+  return (
+    <table className={styles.table} data-final={final} aria-label={final ? "Final standings" : "Scoreboard"}>
+      <thead>
+        <tr>
+          {final && <th scope="col" className={styles.rank}>Rank</th>}
+          <th scope="col" className={styles.player} aria-label="Player names">{final && 'Player'}</th>
+          {roundNumbers.map((roundNumber) => (
+            <th scope="col" key={roundNumber}>
+              <span className={styles.roundHeader}>Round {roundNumber}</span>
+            </th>
+          ))}
+          <th scope="col" className={styles.totalHeader}>Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(({ id, name, points }, index) => {
+          const rank = final && points != null ? rows.findIndex(row => row.points === points) + 1 : null;
+          return (
+            <motion.tr key={id} data-first={rank === 1}
+              initial={final && !reduce ? { opacity: 0, y: 8 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: .18, delay: .13 + index * .05 }}>
+              {final && <td className={styles.rank}>{rank ?? '—'}</td>}
+              <th scope="row" className={styles.player}>{name}</th>
+              {roundNumbers.map((roundNumber) => {
+                const result = historyByRound.get(roundNumber)?.[id];
+                const bet = result?.bet ?? (!final && roundNumber === gameRound?.number ? playerBets[id] : null);
+                return (
+                  <td key={roundNumber}>
+                    <div className={styles.roundCell}>
+                      <strong>{result?.roundPoints ?? '—'}</strong>
+                      {bet != null && <span>{bet}</span>}
+                    </div>
+                  </td>
+                );
+              })}
+              <td className={styles.totalCell}>
+                <strong aria-label={points?.toString()}>
+                  {final && points != null ? <Total points={points} /> : points ?? '—'}
+                </strong>
+              </td>
+            </motion.tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+interface ScoreboardProps {
+  buttonClassName?: string;
+}
+
+const Scoreboard: React.FC<ScoreboardProps> = ({ buttonClassName }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -67,44 +140,7 @@ const Scoreboard: React.FC<ScoreboardProps> = ({ buttonClassName }) => {
       <section className={styles.dialog} role="dialog" aria-modal="true" aria-label="Scoreboard">
         <div className={styles.tableScroller}>
           {closeButton}
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th scope="col" aria-label="Player names" />
-                {roundNumbers.map((roundNumber) => (
-                  <th scope="col" key={roundNumber}>
-                    <span className={styles.roundHeader}>Round {roundNumber}</span>
-                  </th>
-                ))}
-                <th scope="col" className={styles.totalHeader}>Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {playerIds.map((id, index) => {
-                const lastResult = history.findLast((round) => round.playerScores[id])?.playerScores[id];
-                return (
-                  <tr key={id}>
-                    <th scope="row">{playerName(id, index)}</th>
-                    {roundNumbers.map((roundNumber) => {
-                      const result = historyByRound.get(roundNumber)?.[id];
-                      const bet = result?.bet ?? (roundNumber === gameRound?.number ? playerBets[id] : null);
-                      return (
-                        <td key={roundNumber}>
-                          <div className={styles.roundCell}>
-                            <strong>{result?.roundPoints ?? '—'}</strong>
-                            {bet != null && <span>{bet}</span>}
-                          </div>
-                        </td>
-                      );
-                    })}
-                    <td className={styles.totalCell}>
-                      <strong>{lastResult ? scores[id] ?? lastResult.cumulativeScore : '—'}</strong>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <ScoreTable />
         </div>
       </section>
     </div>,

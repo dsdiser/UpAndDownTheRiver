@@ -92,7 +92,7 @@
   justify-content: center;
 }
 
-.table th:first-child {
+.table .player {
   position: sticky;
   left: 0;
   z-index: 2;
@@ -103,7 +103,7 @@
   text-align: left;
 }
 
-.table thead th:first-child {
+.table thead .player {
   z-index: 3;
   background: var(--river-channel);
   padding: 0;
@@ -141,4 +141,57 @@
 @media (max-width: 520px) {
   .backdrop { padding: 10px; }
   .dialog { width: 100%; max-width: 100%; }
+}
+
+.table[data-final=true] {
+  --rank-width: 52px;
+  border-collapse: separate;
+  border-spacing: 0;
+  white-space: nowrap;
+  background: var(--river-depth);
+}
+
+.table[data-final=true] .rank {
+  position: sticky;
+  left: 0;
+  width: var(--rank-width);
+  min-width: var(--rank-width);
+  box-sizing: border-box;
+  background: var(--river-channel);
+}
+
+.table[data-final=true] .player {
+  left: var(--rank-width);
+  padding: 8px 12px;
+}
+
+.table[data-final=true] .totalHeader,
+.table[data-final=true] .totalCell {
+  position: sticky;
+  right: 0;
+  background: var(--river-channel);
+  border-right: none;
+}
+
+/* Keep scrolled round cells and their positioned bets beneath the pinned columns. */
+.table[data-final=true] tbody :is(.rank, .totalCell) { z-index: 2; }
+.table[data-final=true] thead :is(.rank, .totalHeader) { z-index: 3; }
+.table[data-final=true] tr[data-first=true] { color: var(--river-sun); }
+.table[data-final=true] tr[data-first=true] .rank {
+  color: var(--river-depth);
+  background: var(--river-sun);
+}
+
+.table[data-final=true] td {
+  font: 700 16px system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.table[data-final=true] .roundCell span { font-weight: 500; }
+
+@media (max-width: 600px) {
+  .table[data-final=true] { --rank-width: 38px; }
+  .table[data-final=true] :is(th, td) { min-width: 48px; padding: 7px 3px; }
+  .table[data-final=true] .player { padding-inline: 6px; font-size: 14px; }
+  .table[data-final=true] thead th { font-size: 12px; }
+  .table[data-final=true] .roundCell { min-height: 36px; }
 }
