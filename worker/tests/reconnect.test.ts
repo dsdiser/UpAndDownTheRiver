@@ -265,7 +265,7 @@ it('bounds storage calls for a full eight-player game and room cleanup', async (
     } else {
       const id = game.activePlayerId!;
       const hand = game.playerHands[id];
-      const card = hand.find(c => isLegalCardPlay(hand, game.currentTrick, c, game.trumpCard));
+      const card = hand.find(c => isLegalCardPlay(hand, game.currentTrick, c));
       await send(id, 'card:play:request', { card });
     }
   }

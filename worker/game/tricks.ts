@@ -5,12 +5,11 @@ import { cardRank, cardSuit, requiredSuit } from '../../types/card-rules';
 export function isLegalCardPlay(
   hand: CardFace[],
   currentTrick: PlayedCard[],
-  card: CardFace,
-  trumpCard: CardFace | null
+  card: CardFace
 ): boolean {
   if (!hand.includes(card)) return false;
-  const required = requiredSuit(hand, currentTrick, trumpCard);
-  return !required || cardSuit(card) === required.suit;
+  const required = requiredSuit(hand, currentTrick);
+  return !required || cardSuit(card) === required;
 }
 
 export function resolveTrickWinner(
@@ -30,7 +29,7 @@ export function resolveTrickWinner(
 export function playCard(gameState: RoomGameState, userId: string, card: CardFace, timestamp: number) {
   if (gameState.activePlayerId !== userId) return null;
   const hand = gameState.playerHands[userId] || [];
-  if (!isLegalCardPlay(hand, gameState.currentTrick, card, gameState.trumpCard)) {
+  if (!isLegalCardPlay(hand, gameState.currentTrick, card)) {
     console.warn(`Rejected illegal card play from ${userId}`);
     return null;
   }

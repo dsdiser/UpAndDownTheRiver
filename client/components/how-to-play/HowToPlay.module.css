@@ -1,6 +1,6 @@
 .dialog {
   box-sizing: border-box;
-  width: min(532px, 94vw);
+  width: min(680px, 94vw);
   max-width: none;
   max-height: 94dvh;
   margin: auto;
@@ -27,7 +27,9 @@
 .content h2, .content h3, .content p { margin: 0; }
 .content h2 { font-size: 28px; }
 .content h3 { color: var(--river-mint); font-size: 19px; }
-.content p { font: 14px/1.42 system-ui, sans-serif; margin-top: 4px; }
+.content ul { margin: 4px 0 8px; padding-left: 22px; list-style: disc; }
+.content li::marker { color: var(--river-mint); }
+.content p, .content li { font: 14px/1.42 system-ui, sans-serif; margin-top: 4px; }
 .content p + p { margin-top: 8px; }
 .content strong, .feedback { color: var(--river-mint); }
 .example {
@@ -69,7 +71,7 @@
 
 @media (max-width: 420px), (max-height: 750px) {
   .content { gap: 7px; padding-block: 10px 14px; }
-  .content p { line-height: 1.35; }
+  .content p, .content li { line-height: 1.35; }
   .example { padding: 10px; }
   .demo { margin-block: 6px; }
 }

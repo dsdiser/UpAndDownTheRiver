@@ -6,7 +6,6 @@ import {
   playerHandAtom, trickResultAtom,
   activePlayerIdAtom,
   currentTrickAtom,
-  trumpCardAtom,
 } from '../../state/gameAtoms';
 import { userAtom } from '../../state/userAtoms';
 import { cardRank, cardSuit, requiredSuit } from '../../../types/card-rules';
@@ -30,7 +29,6 @@ export const Hand: React.FC = () => {
   const playerHand = result?.hand ?? hand;
   const activePlayerId = useAtomValue(activePlayerIdAtom);
   const currentTrick = useAtomValue(currentTrickAtom);
-  const trumpCard = useAtomValue(trumpCardAtom);
   const send = useContext(WebsocketContext);
   const gameState = useAtomValue(gameStateAtom);
 
@@ -63,14 +61,14 @@ export const Hand: React.FC = () => {
   }, []);
 
   const cardStatuses = useMemo(() => {
-    const required = requiredSuit(playerHand, currentTrick, trumpCard);
+    const required = requiredSuit(playerHand, currentTrick);
     const disabled = gameState === GameState.Betting ? 'Cannot play cards during betting phase'
       : !isMyTurn ? "It's not your turn" : undefined;
     return (playerHand as CardFace[]).slice().sort(compareCards).map(card => {
-      const reason = disabled ?? (required && cardSuit(card) !== required.suit ? required.reason : undefined);
+      const reason = disabled ?? (required && cardSuit(card) !== required ? 'Must follow suit' : undefined);
       return { card, reason, canPlay: !reason };
     });
-  }, [playerHand, currentTrick, trumpCard, gameState, isMyTurn]);
+  }, [playerHand, currentTrick, gameState, isMyTurn]);
 
   const getCardImagePath = (cardFace: CardFace): string => {
     const card = allPlayingCards.find((c) => c.face === cardFace);

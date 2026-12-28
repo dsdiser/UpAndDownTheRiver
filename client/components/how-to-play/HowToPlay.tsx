@@ -21,10 +21,10 @@ export default function HowToPlay({ onClose }: { onClose: () => void }) {
           <h2 id="how-to-play-title">How to Play</h2>
           <button type="button" className={modalStyles.closeButton} aria-label="Close tutorial" onClick={close}><X aria-hidden="true" /></button>
         </header>
-        <p>In each round, the goal is to guess the correct number of tricks you’ll win.</p>
+        <p>Up and Down the River is a trick based card game that consists of two phases: the betting phase and play phase. A <strong>trick</strong> is a single turn around the table where each player plays one card. The length of the game depends on the max number of tricks players will play in a round. For example, if you play a game with a max of 3 tricks, you’ll play 5 rounds with the following number of tricks - <strong>1, 2, 3, 2, 1.</strong></p>
         <section>
-          <h3>Betting</h3>
-          <p>A <strong>trick</strong> is one card from each player. Bet how many tricks you’ll win this round, even if it’s zero.</p>
+          <h3>Betting Phase</h3>
+          <p>In the betting phase, players are dealt cards and the trump suit is revealed. Players bet on the number of tricks they’re going to win with the cards dealt to them.</p>
         </section>
         <section className={styles.example}>
           <h3>Try a one-card round</h3>
@@ -42,13 +42,18 @@ export default function HowToPlay({ onClose }: { onClose: () => void }) {
           </p>
         </section>
         <section>
-          <h3>Playing</h3>
-          <p>Lead with any card. Other players must follow suit. If they can’t, they must play trump if possible. Otherwise, any card is allowed.</p>
-          <p>The highest trump wins. If no one plays trump, the highest card of the suit led wins. The winner leads next.</p>
+          <h3>Play Phase</h3>
+          <p>In the play phase, the starting player will place a card. The suit of this first card becomes the lead suit for that trick. Players must “follow suit” of the lead suit if possible, otherwise they can play any card in their hand they want.</p>
+          <p>The winner of the trick is:</p>
+          <ul>
+            <li>The player with the highest card (aces high) that matches the trump suit</li>
+            <li>If no cards with the trump suit are played, the highest card with the lead suit wins.</li>
+          </ul>
+          <p>After a trick ends, the player who won the previous trick will lead the next trick (ie they get to choose the lead suit).</p>
         </section>
         <section>
           <h3>Scoring</h3>
-          <p>Earn <strong>1 point per trick</strong> and <strong>10 extra points</strong> for matching your bet exactly. The highest total after all rounds wins.</p>
+          <p>If a player’s won tricks matches their bet, they get <strong>10 points</strong>. Additionally, players will get <strong>1 point</strong> for every trick they win, regardless of their bet.</p>
         </section>
         <button className={styles.done} type="button" onClick={close}>Got it!</button>
       </div>

@@ -29,7 +29,7 @@
 ## Validation and tests
 
 - Validate bets on the server as integers from zero through the round's hand size, and accept only one bet per player per round.
-- Validate card legality on the server using the current client rules: follow suit when possible, and play trump when unable to follow suit if holding trump.
+- Validate card legality on the server using the current client rules: follow suit when possible, otherwise play any held card.
 - Test trick winners with led suit, off-suit cards, trump, no trump, and rank ordering.
 - Test exact and missed bets, zero-trick bets, cumulative scores across multiple rounds, and one-time settlement at round/game end.
 - Test that the trick winner leads next, the round starter rotates one seat per round, and reconnect sync includes the score history.

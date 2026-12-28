@@ -149,7 +149,7 @@ export class RoomDO implements DurableObjectClass {
     while (game.phase === GameState.PlayingTricks && game.activePlayerId && absent(game.activePlayerId)) {
       const id = game.activePlayerId;
       const hand = game.playerHands[id];
-      const card = hand.find(c => isLegalCardPlay(hand, game.currentTrick, c, game.trumpCard));
+      const card = hand.find(c => isLegalCardPlay(hand, game.currentTrick, c));
       if (!card || !play(id, card)) break;
     }
     if (!events.length) return;

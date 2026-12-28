@@ -13,12 +13,8 @@ export function cardRank(card: CardFace) {
   return cardRanks.indexOf(card.split('_')[1] as CardRank);
 }
 
-// Follow the lead first, then trump if possible. Otherwise any held card is legal.
-export function requiredSuit(hand: CardFace[], trick: PlayedCard[], trump: CardFace | null) {
+export function requiredSuit(hand: CardFace[], trick: PlayedCard[]) {
   if (!trick.length) return null;
-  const holds = (suit: string) => hand.some(card => cardSuit(card) === suit);
   const lead = cardSuit(trick[0].card);
-  if (holds(lead)) return { suit: lead, reason: 'Must follow suit' };
-  if (trump && holds(cardSuit(trump))) return { suit: cardSuit(trump), reason: 'Must play trump' };
-  return null;
+  return hand.some(card => cardSuit(card) === lead) ? lead : null;
 }

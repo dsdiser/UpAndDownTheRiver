@@ -4,7 +4,7 @@ import type { PlayedCard } from '../../types/messages';
 import { RoomDO } from '../room/room-do';
 import { applyRoundScore } from '../game/scoring';
 import { buildInitialGameState, dealCardsForRound } from '../game/state';
-import { isLegalCardPlay, resolveTrickWinner } from '../game/tricks';
+import { isLegalCardPlay, playCard, resolveTrickWinner } from '../game/tricks';
 
 const played = (userId: string, card: string): PlayedCard => ({ userId, card, timestamp: 1 });
 
@@ -27,17 +27,28 @@ describe('trick resolution and legality', () => {
   it('allows free leads and discards but never a card outside the hand', () => {
     const hand = ['hearts_03', 'diamonds_A'];
     const trick = [played('u1', 'clubs_02')];
-    expect(isLegalCardPlay(hand, [], 'hearts_03', 'diamonds_K')).toBe(true);
-    expect(isLegalCardPlay(hand, [], 'clubs_A', null)).toBe(false);
-    expect(isLegalCardPlay(hand, trick, 'hearts_03', 'spades_K')).toBe(true);
-    expect(isLegalCardPlay(hand, trick, 'hearts_03', null)).toBe(true);
+    expect(isLegalCardPlay(hand, [], 'hearts_03')).toBe(true);
+    expect(isLegalCardPlay(hand, [], 'clubs_A')).toBe(false);
+    expect(isLegalCardPlay(hand, trick, 'hearts_03')).toBe(true);
   });
 
-  it('requires following suit and requires trump when void in the led suit but holding trump', () => {
+  it('requires following suit when possible', () => {
     const trick = [played('u1', 'clubs_02')];
-    expect(isLegalCardPlay(['clubs_03', 'spades_A'], trick, 'spades_A', 'spades_05')).toBe(false);
-    expect(isLegalCardPlay(['hearts_03', 'spades_A'], trick, 'hearts_03', 'spades_05')).toBe(false);
-    expect(isLegalCardPlay(['hearts_03', 'spades_A'], trick, 'spades_A', 'spades_05')).toBe(true);
+    const hand = ['clubs_03', 'spades_A'];
+    expect(isLegalCardPlay(hand, trick, 'spades_A')).toBe(false);
+    expect(isLegalCardPlay(hand, trick, 'clubs_03')).toBe(true);
+  });
+
+  it.each([
+    ['hearts_03', 'u1'],
+    ['spades_A', 'u2'],
+  ])('allows playing %s while holding trump but no led suit', (card, winner) => {
+    const game = buildInitialGameState([{ id: 'u1' }, { id: 'u2' }]);
+    game.activePlayerId = 'u2';
+    game.currentTrick = [played('u1', 'clubs_02')];
+    game.trumpCard = 'spades_05';
+    game.playerHands.u2 = ['hearts_03', 'spades_A'];
+    expect(playCard(game, 'u2', card, 2)?.trickWinnerId).toBe(winner);
   });
 });
 
