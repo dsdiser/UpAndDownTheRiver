@@ -48,10 +48,10 @@
 .announcement {
   position: fixed;
   inset: 0;
-  z-index: 30;
+  z-index: 55;
   display: grid;
   place-items: center;
-  background: #03121e66;
+  background: color-mix(in srgb, var(--river-depth) 40%, transparent);
 }
 .announcement strong {
   padding: 20px 44px;
@@ -91,3 +91,11 @@
     grid-template-rows: minmax(236px, 1fr) calc(1.4 * var(--hand-width) + 14px);
   }
 }
+
+.results {
+  inset: 0;
+  padding-top: 52px;
+  z-index: 60;
+  background: color-mix(in srgb, var(--river-depth) 52%, transparent);
+}
+.gameScreen[aria-hidden=true] { pointer-events: none; }

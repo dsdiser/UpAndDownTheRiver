@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createStore } from 'jotai/vanilla';
 import { applyHandMessage, applyHandSizeMessage } from '../../client/hooks/websocket-hand-state';
-import { currentTrickAtom, playerBetsAtom, playerHandAtom, playerHandSizesAtom } from '../../client/state/gameAtoms';
+import { finishResultAtom, trickResultAtom, currentTrickAtom, playerBetsAtom, playerHandAtom, playerHandSizesAtom } from '../../client/state/gameAtoms';
 import { applyRoomMessageAtom } from '../../client/state/room-message-atom';
 import { GameState } from '../../client/types/gameState';
 import { MessageType, type CardPlayedMessage, type GameStateSyncMessage } from '../../types/messages';
@@ -96,4 +96,31 @@ it('applies ordered bet and card deltas and replaces them on a full update', () 
   expect(store.get(currentTrickAtom).map(c => c.card)).toEqual(['clubs_03', 'clubs_K']);
   store.set(applyRoomMessageAtom, { ...play, trick: [] });
   expect(store.get(currentTrickAtom)).toEqual([]);
+});
+
+it('keeps in-flight tricks ordered while accepting newer plays and ignores stale completions', () => {
+  const store = createStore();
+  store.set(playerHandAtom, ['clubs_K']);
+  const resolved = {
+    ...base, type: MessageType.TrickResolved as const,
+    completedTrick: [{ userId: 'u1', card: 'hearts_04', timestamp: 1 }],
+    winnerId: 'u1', activePlayerId: 'u1', roundTricksWon: { u1: 1 },
+  };
+  store.set(applyRoomMessageAtom, resolved);
+  const first = store.get(trickResultAtom)!;
+  store.set(applyRoomMessageAtom, {
+    ...base, type: MessageType.CardPlayed, card: 'clubs_K', remainingHandCount: 0, activePlayerId: null,
+  });
+  expect(store.get(currentTrickAtom)[0].card).toBe('clubs_K');
+  expect(store.get(trickResultAtom)).toBe(first);
+  store.set(applyRoomMessageAtom, {
+    ...resolved, completedTrick: store.get(currentTrickAtom), roundTricksWon: { u1: 2 },
+  });
+  store.set(playerHandAtom, ['spades_A']);
+  expect(first.hand).toEqual(['clubs_K']);
+  store.set(finishResultAtom, first);
+  store.set(finishResultAtom, first);
+  expect(store.get(trickResultAtom)?.won.u1).toBe(2);
+  store.set(applyRoomMessageAtom, { ...base, type: MessageType.Joined, hasGame: true });
+  expect(store.get(trickResultAtom)).toBeNull();
 });

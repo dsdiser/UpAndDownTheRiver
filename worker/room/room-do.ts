@@ -266,6 +266,16 @@ export class RoomDO implements DurableObjectClass {
 
       if (msg.type == MessageType.GameStart && isGameStartMessage(msg)) {
         await this.handleGameStart(msg);
+      } else if (msg.type === MessageType.ReturnToLobby) {
+        const game = await this.games.getRoomGameState(msg.roomId);
+        if (game?.phase !== GameState.GameEnded) return;
+        await this.games.clearGame(msg.roomId);
+        this.broadcast(msg.roomId, JSON.stringify({
+          type: MessageType.ReturnToLobby,
+          roomId: msg.roomId,
+          userId: 'server',
+          id: `${msg.roomId}:${Date.now()}`,
+        }));
       } else if (msg.type === MessageType.LobbyRoundCount) {
         await this.setRoundCount(msg.roomId, msg.roundCount);
       } else if (isBetPlacedMessage(msg) || isCardPlayRequestMessage(msg)) {

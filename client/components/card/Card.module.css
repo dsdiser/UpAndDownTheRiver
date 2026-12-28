@@ -11,7 +11,6 @@
   border-radius: 8px;
   overflow: hidden;
   transition:
-    transform 0.2s ease,
     filter 0.2s ease,
     box-shadow 0.2s ease,
     border-color 0.2s ease;
@@ -127,5 +126,12 @@
 
   .cardContainer:active:not(.disabled) {
     transform: translateY(-1px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cardContainer { animation: dealHand .36s var(--deal-delay) cubic-bezier(.2,.8,.3,1.08) backwards; }
+  @keyframes dealHand {
+    from { translate: 0 -38vh; scale: .48; rotate: -10deg; opacity: 0; }
   }
 }

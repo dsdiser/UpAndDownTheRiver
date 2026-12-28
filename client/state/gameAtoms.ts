@@ -16,7 +16,10 @@ export const handSizeAtom = atom<number>(0);
 
 export const seatOrderAtom = atom<string[]>([]);
 export const reconnectUntilAtom = atom<Record<string, number>>({});
-export const trickResultAtom = atom<{
+// Server state advances immediately. Only completed tricks wait for presentation.
+type TrickResult = {
+  hand: CardFace[];
+  round: number;
   cards: PlayedCard[];
   winner: string;
   trump: string | null;
@@ -24,5 +27,10 @@ export const trickResultAtom = atom<{
   sizes: Record<string, number>;
   bets: Record<string, number | null>;
   won: Record<string, number>;
-} | null>(null);
+};
+export const resultsQueueAtom = atom<TrickResult[]>([]);
+export const trickResultAtom = atom(get => get(resultsQueueAtom).at(0) ?? null);
+export const finishResultAtom = atom(null, (get, set, result: TrickResult) => {
+  if (get(trickResultAtom) === result) set(resultsQueueAtom, get(resultsQueueAtom).slice(1));
+});
 export const roundAnnouncementAtom = atom<number | null>(null);

@@ -164,6 +164,41 @@ function createMockState() {
 }
 
 describe('RoomDO scoring flow', () => {
+  it('returns all players to a durable lobby only after a game ends', async () => {
+    const state = createMockState();
+    const room = new RoomDO(state, {});
+    const sockets = [new MockWS(), new MockWS()];
+    const members = sockets.map((ws, i) => {
+      const id = 'u' + i;
+      room.connections.addMemberToRoom('r1', { userId: id, ws: ws as any });
+      return { id };
+    });
+    const send = (type: string, payload = {}) => room.webSocketMessage(sockets[0] as any,
+      JSON.stringify({ type, roomId: 'r1', userId: 'u0', id: 'message', ...payload }));
+    const game = buildInitialGameState(members, 3);
+    await room.games.setLobbyRoundCount('r1', 3);
+    await room.games.saveRoomGameState('r1', game);
+    await send('lobby:return');
+    expect(await room.games.getRoomGameState('r1')).toBe(game);
+
+    game.phase = GameState.GameEnded;
+    await room.games.saveRoomGameState('r1', game);
+    await send('lobby:return');
+    await send('lobby:return');
+    for (const socket of sockets) {
+      expect(socket.sent).toHaveLength(1);
+      expect(JSON.parse(socket.sent[0]).type).toBe('lobby:return');
+    }
+    const restored = new RoomDO(state, {});
+    expect(await restored.games.getRoomGameState('r1')).toBeNull();
+    expect(await restored.games.getLobbyRoundCount('r1', 2)).toBe(3);
+    await send('lobby:round-count', { roundCount: 7 });
+    await send('game:start');
+    expect(await room.games.getRoomGameState('r1')).toMatchObject({
+      phase: GameState.Betting, roundNumber: 1, roundCount: 7, turnOrder: ['u0', 'u1'],
+    });
+  });
+
   it('resizes an active game within its bounds without replacing the current hand', async () => {
     const room = new RoomDO(createMockState(), {});
     const socket = new MockWS();

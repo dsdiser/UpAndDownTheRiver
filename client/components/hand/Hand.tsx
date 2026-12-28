@@ -3,7 +3,7 @@ import { useAtomValue } from 'jotai';
 import styles from './Hand.module.css';
 import { Card } from '../card/Card';
 import {
-  playerHandAtom,
+  playerHandAtom, trickResultAtom,
   activePlayerIdAtom,
   currentTrickAtom,
   trumpCardAtom,
@@ -25,7 +25,9 @@ function compareCards(a: CardFace, b: CardFace) {
 export const Hand: React.FC = () => {
   const { ref, isComponentVisible } = useComponentVisible(true);
   const user = useAtomValue(userAtom);
-  const playerHand = useAtomValue(playerHandAtom);
+  const hand = useAtomValue(playerHandAtom);
+  const result = useAtomValue(trickResultAtom);
+  const playerHand = result?.hand ?? hand;
   const activePlayerId = useAtomValue(activePlayerIdAtom);
   const currentTrick = useAtomValue(currentTrickAtom);
   const trumpCard = useAtomValue(trumpCardAtom);
@@ -35,14 +37,15 @@ export const Hand: React.FC = () => {
   const [hoveredCardIndex, setHoveredCardIndex] = useState<number | null>(null);
   const [selectedCardIndex, setSelectedCardIndex] = useState<number | null>(null);
 
-  const isMyTurn = user?.id === activePlayerId;
+  const isMyTurn = !result && gameState === GameState.PlayingTricks && user?.id === activePlayerId;
 
   // Clear selection when clicking outside the hand
   useEffect(() => {
-    if (!isComponentVisible) {
+    if (!isMyTurn || !isComponentVisible) {
+      setHoveredCardIndex(null);
       setSelectedCardIndex(null);
     }
-  }, [isComponentVisible]);
+  }, [isComponentVisible, isMyTurn, playerHand]);
 
   const playCard = useCallback(
     (cardFace: CardFace) => {
@@ -115,6 +118,7 @@ export const Hand: React.FC = () => {
       {cardStatuses.map(({ card, canPlay, reason }, index) => (
         <Card
           key={card}
+          dealIndex={index}
           cardFace={card}
           imagePath={getCardImagePath(card)}
           canPlay={canPlay}

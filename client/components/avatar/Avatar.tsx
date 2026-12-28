@@ -1,5 +1,4 @@
-import React, { useCallback, useEffect } from 'react';
-import { motion, useAnimation } from 'motion/react';
+import React, { useEffect } from 'react';
 import styles from './Avatar.module.css';
 
 interface AvatarProps {
@@ -40,53 +39,35 @@ export const Avatar: React.FC<AvatarProps> = ({
   userId,
   isSpeaking = false,
 }) => {
-  const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null);
-  const controls = useAnimation();
-
-  const setDefaultAvatar = useCallback(() => {
-    let avatarSrc = '';
-    if (avatar) {
-      avatarSrc = `https://cdn.discordapp.com/avatars/${userId}/${avatar}.png?size=256`;
-    } else {
-      const avatarSeed = userId.startsWith('guest:') ? `0x${userId.slice(6)}` : userId;
-      const defaultAvatarIndex = BigInt(avatarSeed) % 6n;
-      avatarSrc = `https://cdn.discordapp.com/embed/avatars/${defaultAvatarIndex}.png?size=256`;
-    }
-    setAvatarUrl(avatarSrc);
-  }, [userId, avatar]);
+  const [guildUrl, setGuildUrl] = React.useState<string>();
+  // Always render the cached lobby image on the first frame of the seat transition.
+  const seed = userId.startsWith('guest:') ? `0x${userId.slice(6)}` : userId;
+  const avatarUrl = avatar
+    ? `https://cdn.discordapp.com/avatars/${userId}/${avatar}.png?size=256`
+    : `https://cdn.discordapp.com/embed/avatars/${BigInt(seed) % 6n}.png?size=256`;
 
   useEffect(() => {
-    if (!accessToken || !guildId) {
-      setDefaultAvatar();
-      return;
-    }
-
+    setGuildUrl(undefined);
+    if (!accessToken || !guildId) return;
     let active = true;
     void guildAvatar(userId, guildId, accessToken).then(hash => {
-      if (!active) return;
-      if (hash) setAvatarUrl(`https://cdn.discordapp.com/guilds/${guildId}/users/${userId}/avatars/${hash}.png?size=256`);
-      else setDefaultAvatar();
+      if (active && hash) setGuildUrl(`https://cdn.discordapp.com/guilds/${guildId}/users/${userId}/avatars/${hash}.png?size=256`);
     });
     return () => { active = false; };
-  }, [guildId, accessToken, setDefaultAvatar, userId]);
-
-  if (!avatarUrl) {
-    return null;
-  }
+  }, [guildId, accessToken, userId]);
 
   return (
-    <motion.div
+    <div
       className={`${styles.avatar} ${isSpeaking ? styles.speaking : ''}`}
-      animate={controls}
     >
       <img
-        src={avatarUrl}
+        src={guildUrl ?? avatarUrl}
         width="64"
         height="64"
         alt="User Avatar"
         draggable={false}
         className={styles.img}
       />
-    </motion.div>
+    </div>
   );
 };

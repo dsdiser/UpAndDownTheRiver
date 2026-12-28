@@ -207,8 +207,8 @@
   --score-offset: 0px, calc(var(--icon) / 2);
 }
 .play[data-complete=true] .cards {
-  /* Finish before the 2.4s result clears so the updated counter stays visible. */
-  animation: collect .72s 1.34s ease-in-out forwards;
+  /* Let the gathered cards settle before flying to the winner. */
+  animation: collect .55s .98s ease-in-out forwards;
 }
 @keyframes collect {
   0% { transform: translate(0, 0) translate(0, 0) scale(1); }
@@ -225,19 +225,19 @@
   filter: drop-shadow(0 0 3px var(--river-sun));
 }
 @media (prefers-reduced-motion: no-preference) {
-  .bounce { animation: spring .86s infinite; }
+  .bounce { animation: spring 1.5s ease-in-out infinite; }
   @keyframes spring {
-    0%, 58%, 100% { transform: none; }
-    10%, 43% { transform: scale(1.12, .8); }
-    26% { transform: translateY(-.42em) scale(.96, 1.1); }
-    51% { transform: translateY(-.11em); }
+    0%, 64%, 100% { transform: none; }
+    12%, 50% { transform: scale(1.05, .93); }
+    31% { transform: translateY(-.2em) scale(.98, 1.04); }
+    57% { transform: translateY(-.04em); }
   }
-  .toss img { animation: deal .32s ease-out both; }
+  .toss[data-local=false] img { animation: deal .32s ease-out both; }
   @keyframes deal {
-    from { transform: translate(calc(var(--seat-x) * .39), calc(var(--seat-y) * .39)) rotate(-18deg) scale(.6); }
+    from { transform: translate(calc(var(--seat-x) * .39), calc(var(--seat-y) * .39 - var(--icon))) rotate(-18deg) scale(.6); }
     78% { transform: scale(1.08) rotate(3deg); }
   }
-  .play[data-complete=true] .toss { animation: gather .43s .78s cubic-bezier(.5,0,.2,1) forwards; }
+  .play[data-complete=true] .toss { animation: gather .35s .55s cubic-bezier(.5,0,.2,1) forwards; }
   @keyframes gather {
     to { transform: translate(var(--played-x), var(--played-y)); }
   }
@@ -324,5 +324,54 @@
   @container (height < 255px) {
     .seat, .middle { --icon: 21px; }
     .badge span { font-size: 10px; padding-block: 1px; }
+  }
+}
+
+.face { width: 100%; height: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .seat { transition: top .38s ease, left .38s ease; }
+  .felt { animation: unfold .48s .08s cubic-bezier(.2,.9,.3,1.16) both; }
+  .backs > div {
+    transition: transform .23s ease-out;
+    animation: dealBack .32s var(--delay) ease-out both;
+  }
+  .badge, .badge > div > div, .badge span {
+    transition: color .2s, background-color .2s, box-shadow .2s;
+  }
+  .seat[data-active=true]:not([data-winner=true]) .badge,
+  .seat[data-champion=true] .badge { animation: hop .36s both; }
+  .seat[data-champion=true] .badge::before,
+  .seat[data-champion=true] .badge::after {
+    content: '';
+    position: absolute;
+    width: 15px;
+    height: 15px;
+    top: 4px;
+    left: 8%;
+    background: var(--river-sun);
+    clip-path: polygon(40% 0,60% 0,60% 40%,100% 40%,100% 60%,60% 60%,60% 100%,40% 100%,40% 60%,0 60%,0 40%,40% 40%);
+    animation: twinkle .9s ease-out 2;
+  }
+  .seat[data-champion=true] .badge::after { left: 80%; animation-delay: .16s; }
+  .badge [data-scored=true] { animation: bump .26s; }
+  .middle h2:not(:empty) { animation: unfold .3s cubic-bezier(.22,1.5,.5,1) both; }
+  .middle[data-betting=true] h2 { animation-delay: .69s; }
+  .bet { animation: appear .24s .7s both; }
+  .lead { animation: appear .22s .22s both; }
+  .play[data-complete=true] .toss[data-winning=true] { animation: gather .35s .55s forwards, hop .28s .24s; }
+  @keyframes unfold {
+    from { opacity: 0; scale: .72; }
+    to { opacity: 1; scale: 1; }
+  }
+  @keyframes dealBack {
+    from { translate: var(--dx) var(--dy); scale: .55; opacity: 0; }
+  }
+  @keyframes hop { 42% { translate: 0 -7px; } }
+  @keyframes bump { 45% { scale: 1.32; } }
+  @keyframes appear { from { opacity: 0; translate: 0 6px; visibility: hidden; } }
+  @keyframes twinkle {
+    0%, 100% { opacity: 0; scale: 0; }
+    35% { opacity: 1; scale: 1.2; }
+    100% { translate: 0 -22px; }
   }
 }

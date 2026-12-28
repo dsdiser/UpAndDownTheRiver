@@ -18,18 +18,20 @@ import {
   playerBetsAtom,
   currentUserBetAtom,
   handSizeAtom,
-  reconnectUntilAtom, seatOrderAtom, trickResultAtom, roundAnnouncementAtom,
+  reconnectUntilAtom, seatOrderAtom, resultsQueueAtom, roundAnnouncementAtom,
 } from './gameAtoms';
 
 export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: IncomingMessage) => {
   const userId = get(userAtom)?.id;
   switch (parsedMessage.type) {
+    case MessageType.ReturnToLobby:
     case MessageType.Joined:
-      if (!parsedMessage.hasGame) {
+      set(resultsQueueAtom, []);
+      set(roundAnnouncementAtom, null);
+      if (parsedMessage.type === MessageType.ReturnToLobby || !parsedMessage.hasGame) {
+        set(reconnectUntilAtom, {});
         set(gameStateAtom, GameState.WaitingForPlayers);
         set(seatOrderAtom, []);
-        set(trickResultAtom, null);
-        set(roundAnnouncementAtom, null);
         set(activePlayerIdAtom, null);
         set(playerHandAtom, []);
         set(playerHandSizesAtom, {});
@@ -61,10 +63,10 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
     case MessageType.GameStateSync:
       const syncMessage = parsedMessage;
       const lastRound = syncMessage.roundHistory.at(-1);
-      if (!lastRound) {
-        set(trickResultAtom, null);
+      if (!lastRound && syncMessage.phase === GameState.Betting) {
+        set(resultsQueueAtom, []);
         set(roundAnnouncementAtom, null);
-      } else if (lastRound.roundNumber > (get(roundHistoryAtom).at(-1)?.roundNumber ?? 0)
+      } else if (lastRound && lastRound.roundNumber > (get(roundHistoryAtom).at(-1)?.roundNumber ?? 0)
           && syncMessage.phase === GameState.Betting && get(gameRoundAtom)?.number === lastRound.roundNumber) {
         set(roundAnnouncementAtom, syncMessage.roundNumber);
       }
@@ -87,7 +89,6 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
       break;
     case MessageType.CardPlayed:
       const playedMessage = parsedMessage;
-      set(trickResultAtom, null);
       set(currentTrickAtom, previous => playedMessage.trick ?? [...previous, {
         userId: playedMessage.userId, card: playedMessage.card, timestamp: playedMessage.timestamp ?? Date.now(),
       }]);
@@ -100,7 +101,9 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
     case MessageType.TrickResolved:
       const resolvedMessage = parsedMessage;
       set(currentTrickAtom, []);
-      set(trickResultAtom, {
+      set(resultsQueueAtom, [...get(resultsQueueAtom), {
+        hand: get(playerHandAtom),
+        round: get(gameRoundAtom)?.number ?? 0,
         cards: resolvedMessage.completedTrick,
         winner: resolvedMessage.winnerId,
         trump: get(trumpCardAtom),
@@ -108,7 +111,7 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
         sizes: get(playerHandSizesAtom),
         bets: get(playerBetsAtom),
         won: resolvedMessage.roundTricksWon,
-      });
+      }]);
       set(roundTricksWonAtom, resolvedMessage.roundTricksWon);
       set(activePlayerIdAtom, resolvedMessage.activePlayerId);
       break;

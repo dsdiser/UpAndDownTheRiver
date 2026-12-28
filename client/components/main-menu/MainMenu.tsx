@@ -1,3 +1,4 @@
+import { motion } from 'motion/react';
 import React, { useState, useContext } from 'react';
 import styles from './MainMenu.module.css';
 import { roomMembersAtom } from '../../state/userAtoms';
@@ -23,7 +24,7 @@ const MainMenu: React.FC<MainMenuProps> = ({ isConnected }) => {
   };
 
   return (
-    <div className={styles.menu}>
+    <motion.div className={styles.menu} exit={{ opacity: 0, scale: .78 }} transition={{ duration: .18 }}>
       <div className={styles.header}>
         <h2>Up and Down the River</h2>
       </div>
@@ -46,7 +47,7 @@ const MainMenu: React.FC<MainMenuProps> = ({ isConnected }) => {
       >
         {requestSent ? 'Starting Game...' : 'Start Game'}
       </button>
-    </div>
+    </motion.div>
   );
 };
 

@@ -1,4 +1,5 @@
 import React from 'react';
+import { AnimatePresence, MotionConfig } from 'motion/react';
 import ReactDOM from 'react-dom/client';
 import './styles/global.css';
 import appStyles from './components/App.module.css';
@@ -26,12 +27,14 @@ const App: React.FC = () => {
   preloadCardImages(); // Preload card images on app start for smoother experience later
 
   return (
-    <JotaiProvider>
-      <Background />
-      <DiscordContextProvider authenticateWithDiscord={shouldAuth}>
-        <RiverApp />
-      </DiscordContextProvider>
-    </JotaiProvider>
+    <MotionConfig reducedMotion="user">
+      <JotaiProvider>
+        <Background />
+        <DiscordContextProvider authenticateWithDiscord={shouldAuth}>
+          <RiverApp />
+        </DiscordContextProvider>
+      </JotaiProvider>
+    </MotionConfig>
   );
 };
 
@@ -83,11 +86,13 @@ const RiverApp: React.FC = () => {
         />
       )}
       <div className={appStyles.app}>
-        {gameState === GameState.WaitingForPlayers ? (
-          <MainMenu isConnected={connectionStatus === WebSocket.OPEN} />
-        ) : (
-          <Game />
-        )}
+        <AnimatePresence initial={false}>
+          {gameState === GameState.WaitingForPlayers ? (
+            <MainMenu key="lobby" isConnected={connectionStatus === WebSocket.OPEN} />
+          ) : (
+            <Game key="game" />
+          )}
+        </AnimatePresence>
       </div>
     </WebsocketContext.Provider>
   );

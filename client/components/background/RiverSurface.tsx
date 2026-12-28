@@ -184,7 +184,7 @@ export default function RiverSurface() {
       const advance = (progress: number, active: boolean) =>
         active ? Math.min(1, progress + step) : Math.max(0, progress - step);
       swirlProgress = advance(swirlProgress, mode.current === GameState.PlayingTricks);
-      calmProgress = advance(calmProgress, mode.current === GameState.Betting);
+      calmProgress = advance(calmProgress, mode.current !== GameState.PlayingTricks);
       whirl.value = smoothStep(swirlProgress);
       calm.value = smoothStep(calmProgress);
       spin.value = (spin.value + dt * whirl.value * 0.16) % (2 * Math.PI);

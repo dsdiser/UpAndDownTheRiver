@@ -38,6 +38,12 @@ export class RoomStorage {
     this.lobbyRounds.set(roomId, roundCount);
   }
 
+  // Keep the room and its round preference when the players leave the standings.
+  async clearGame(roomId: string) {
+    await this.storage.delete(gameStateKey(roomId));
+    this.roomStates.delete(roomId);
+  }
+
   private async deleteRoom(roomId: string) {
     this.roomStates.delete(roomId);
     this.reconnects.delete(roomId);

@@ -68,3 +68,7 @@
 .startButton:not(:disabled):hover {
   transform: translateY(-1px);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .startButton:active, .startButton:disabled { transform: scale(.92); }
+}

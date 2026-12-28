@@ -1,9 +1,10 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import styles from './Card.module.css';
 import type { CardFace } from '../../types/cards';
 
 interface CardProps {
+  dealIndex: number;
   /** The card face to display (e.g., 'hearts_K') */
   cardFace: CardFace;
   /** Path to the card image (e.g., '/images/cards/card_hearts_K.png') */
@@ -40,7 +41,7 @@ interface CardProps {
  * Cards cannot be played during betting phase.
  */
 export const Card: React.FC<CardProps> = ({
-  cardFace,
+  cardFace, dealIndex,
   imagePath,
   canPlay,
   disabledReason,
@@ -53,7 +54,7 @@ export const Card: React.FC<CardProps> = ({
   style,
 }) => {
   const [isTouchDevice, setIsTouchDevice] = useState(false);
-  const [isAnimatingOut, setIsAnimatingOut] = useState(false);
+  const reduce = useReducedMotion();
 
   // Detect if device supports touch on mount
   useEffect(() => {
@@ -80,13 +81,11 @@ export const Card: React.FC<CardProps> = ({
         onSelectionChange?.(true);
       } else {
         // Second click - play the card
-        setIsAnimatingOut(true);
         onPlay(cardFace);
         onSelectionChange?.(false);
       }
     } else {
       // Web: single click plays immediately
-      setIsAnimatingOut(true);
       onPlay(cardFace);
     }
   }, [cardFace, canPlay, isTouchDevice, isSelected, onPlay, onSelectionChange]);
@@ -97,19 +96,15 @@ export const Card: React.FC<CardProps> = ({
       onClick={handleClick}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      style={style}
+      style={{ ...style, '--deal-delay': `${.28 + dealIndex * .045}s` } as React.CSSProperties}
+      layoutId={`card-${cardFace}`}
+      initial={false}
       animate={{
-        opacity: isAnimatingOut ? 0 : 1,
-        x: isAnimatingOut ? 0 : fanEffect.x,
-        y: isAnimatingOut ? 0 : fanEffect.y,
-        rotate: isAnimatingOut ? 0 : fanEffect.rotate,
+        x: reduce ? 0 : fanEffect.x,
+        y: reduce ? 0 : fanEffect.y - (canPlay ? 5 : 0),
+        rotate: reduce ? 0 : fanEffect.rotate,
       }}
-      transition={{ duration: 0.04, ease: 'easeInOut' }}
-      onAnimationComplete={() => {
-        if (isAnimatingOut) {
-          setIsAnimatingOut(false);
-        }
-      }}
+      transition={{ duration: .15, layout: { duration: .23 } }}
       title={disabledReason}
       role="button"
       tabIndex={canPlay ? 0 : -1}

@@ -1,3 +1,4 @@
+import { motion } from 'motion/react';
 import React, { useEffect, useState, useMemo } from 'react';
 import { useAtomValue } from 'jotai';
 import { userAtom } from '../../state/userAtoms';
@@ -101,14 +102,15 @@ export const AvatarOverlay: React.FC<AvatarOverlayProps> = ({ users, accessToken
     <footer className={styles.footer}>
       <div className={styles.container}>
         {visible.map((u) => (
-          <Avatar
-            key={u.id}
-            guildId={guildId}
-            accessToken={u.id === currentUser?.id ? accessToken : undefined}
-            avatar={u.avatar}
-            userId={u.id}
-            isSpeaking={speakingUsers.has(u.id)}
-          />
+          <motion.div key={u.id} layoutId={`seat-${u.id}`}>
+            <Avatar
+              guildId={guildId}
+              accessToken={u.id === currentUser?.id ? accessToken : undefined}
+              avatar={u.avatar}
+              userId={u.id}
+              isSpeaking={speakingUsers.has(u.id)}
+            />
+          </motion.div>
         ))}
       </div>
     </footer>

@@ -3,6 +3,7 @@ import type { GameState } from '../client/types/gameState';
 export enum MessageType {
   Join = 'join',
   GameStart = 'game:start',
+  ReturnToLobby = 'lobby:return',
   GameStateSync = 'game:state:sync',
   BetPlaced = 'bet:placed',
   BettingComplete = 'betting:complete',
@@ -152,6 +153,7 @@ export interface TurnUpdateMessage extends BaseMessage {
 export type IncomingMessage =
   | JoinMessage
   | (BaseMessage & { type: MessageType.Joined; hasGame: boolean })
+  | (BaseMessage & { type: MessageType.ReturnToLobby })
   | GameStartMessage
   | GameStateSyncMessage
   | BetPlacedMessage
@@ -194,6 +196,7 @@ export interface ClientCardPlayRequestMessage {
 
 export type ClientOutgoingMessage =
   | ClientJoinMessage
+  | { type: MessageType.ReturnToLobby }
   | ClientGameStartMessage
   | ClientLobbyRoundCountMessage
   | ClientBetPlacedMessage
