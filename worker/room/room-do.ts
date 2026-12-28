@@ -79,12 +79,13 @@ export class RoomDO implements DurableObjectClass {
     );
   }
 
-  private async setRoundCount(roomId: string, requested: unknown) {
+  private async setRoundCount(roomId: string, userId: string, requested: unknown) {
     if (typeof requested !== 'number' || !Number.isSafeInteger(requested)) return;
     const game = await this.games.getRoomGameState(roomId);
     const activeGame = game?.phase === GameState.Betting || game?.phase === GameState.PlayingTricks
       ? game
       : null;
+    if (activeGame && !activeGame.turnOrder.includes(userId)) return;
     const connectedIds = this.connections.listMembers(roomId).map(({ id }) => id);
     const { min, max } = roundCountBounds(connectedIds, activeGame?.roundNumber, activeGame?.turnOrder);
     const roundCount = Math.max(min, Math.min(requested, max));
@@ -157,7 +158,9 @@ export class RoomDO implements DurableObjectClass {
     let nextState = game;
     if (roundComplete) {
       applyRoundScore(game);
-      const members = this.connections.listMembers(roomId);
+      // Only connected volunteers and existing seats take part in the deal.
+      const members = this.connections.listMembers(roomId).filter(({ id }) =>
+        game.turnOrder.includes(id) || game.nextRoundSeats?.includes(id));
       for (const [id, until] of Object.entries(deadlines)) {
         if (until > now && !this.connections.hasMember(roomId, id)) members.push({ id, avatar: undefined });
       }
@@ -277,7 +280,23 @@ export class RoomDO implements DurableObjectClass {
           id: `${msg.roomId}:${Date.now()}`,
         }));
       } else if (msg.type === MessageType.LobbyRoundCount) {
-        await this.setRoundCount(msg.roomId, msg.roundCount);
+        await this.setRoundCount(msg.roomId, msg.userId, msg.roundCount);
+      } else if (msg.type === MessageType.NextRoundSeat && typeof msg.join === 'boolean') {
+        const game = await this.games.getRoomGameState(msg.roomId);
+        if (!game || game.phase === GameState.GameEnded || game.turnOrder.includes(msg.userId) ||
+            msg.roundNumber !== game.roundNumber || game.roundNumber >= (game.roundCount ?? Infinity)) return;
+
+        const queued = new Set(game.nextRoundSeats);
+        if (queued.has(msg.userId) !== msg.join) {
+          if (msg.join) queued.add(msg.userId);
+          else queued.delete(msg.userId);
+          game.nextRoundSeats = [...queued];
+          await this.games.saveRoomGameState(msg.roomId, game);
+        }
+        ws.send(JSON.stringify({
+          type: MessageType.NextRoundSeat, userId: 'server', roomId: msg.roomId,
+          id: msg.id, roundNumber: game.roundNumber, join: msg.join,
+        }));
       } else if (isBetPlacedMessage(msg) || isCardPlayRequestMessage(msg)) {
         await this.advanceRoom(msg.roomId, msg);
       } else if (msg.type === MessageType.EndStalledGame) {

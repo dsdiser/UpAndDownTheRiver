@@ -12,6 +12,7 @@ export function maxRoundsForPlayers(playerCount: number, deckSize = 52): number 
 }
 
 export function roundCountBounds(connectedIds: string[], currentRound = 1, seatedIds: string[] = []) {
-  const playerCount = new Set([...connectedIds, ...seatedIds]).size;
+  // During play, count reserved seats and exclude spectators until they are dealt in.
+  const playerCount = seatedIds.length || connectedIds.length;
   return { min: currentRound, max: Math.max(currentRound, maxRoundsForPlayers(playerCount)) };
 }

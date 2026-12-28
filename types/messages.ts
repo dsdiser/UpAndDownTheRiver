@@ -13,6 +13,7 @@ export enum MessageType {
   TurnUpdate = 'game:turn:update',
   GameEnd = 'game:end',
   EndStalledGame = 'game:end-stalled',
+  NextRoundSeat = 'game:next-round-seat',
   Joined = 'room:joined',
   Presence = 'presence',
   LobbyRoundCount = 'lobby:round-count',
@@ -97,6 +98,7 @@ export interface GameStateSyncMessage extends BaseMessage {
   maxHandSize: number;
   trumpCard: CardFace | null;
   activePlayerId: string | null;
+  joiningNextRound?: boolean;
   turnOrder: string[];
   trick: PlayedCard[];
   playedCards: PlayedCard[];
@@ -150,7 +152,14 @@ export interface TurnUpdateMessage extends BaseMessage {
   trick: PlayedCard[];
 }
 
+type NextRoundSeat = {
+  type: MessageType.NextRoundSeat;
+  roundNumber: number;
+  join: boolean;
+};
+
 export type IncomingMessage =
+  | (BaseMessage & NextRoundSeat)
   | JoinMessage
   | (BaseMessage & { type: MessageType.Joined; hasGame: boolean })
   | (BaseMessage & { type: MessageType.ReturnToLobby })
@@ -195,6 +204,7 @@ export interface ClientCardPlayRequestMessage {
 }
 
 export type ClientOutgoingMessage =
+  | NextRoundSeat
   | ClientJoinMessage
   | { type: MessageType.ReturnToLobby }
   | ClientGameStartMessage

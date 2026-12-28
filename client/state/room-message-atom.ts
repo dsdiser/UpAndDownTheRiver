@@ -18,7 +18,7 @@ import {
   playerBetsAtom,
   currentUserBetAtom,
   handSizeAtom,
-  reconnectUntilAtom, seatOrderAtom, resultsQueueAtom, roundAnnouncementAtom,
+  joiningNextRoundAtom, reconnectUntilAtom, seatOrderAtom, resultsQueueAtom, roundAnnouncementAtom,
 } from './gameAtoms';
 
 export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: IncomingMessage) => {
@@ -32,6 +32,7 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
         set(reconnectUntilAtom, {});
         set(gameStateAtom, GameState.WaitingForPlayers);
         set(seatOrderAtom, []);
+        set(joiningNextRoundAtom, false);
         set(activePlayerIdAtom, null);
         set(playerHandAtom, []);
         set(playerHandSizesAtom, {});
@@ -54,6 +55,11 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
     case MessageType.LobbyRoundCount:
       set(lobbyRoundCountAtom, parsedMessage.roundCount);
       break;
+    case MessageType.NextRoundSeat:
+      if (get(gameRoundAtom)?.number === parsedMessage.roundNumber) {
+        set(joiningNextRoundAtom, parsedMessage.join);
+      }
+      break;
     case MessageType.GameRoundCount:
       set(gameRoundAtom, (round) => round && { ...round, count: parsedMessage.roundCount });
       break;
@@ -71,6 +77,7 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
         set(roundAnnouncementAtom, syncMessage.roundNumber);
       }
       set(seatOrderAtom, syncMessage.turnOrder);
+      set(joiningNextRoundAtom, !!syncMessage.joiningNextRound);
       set(gameStateAtom, syncMessage.phase);
       set(gameRoundAtom, { number: syncMessage.roundNumber, count: syncMessage.roundCount });
       set(activePlayerIdAtom, syncMessage.activePlayerId);

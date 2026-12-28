@@ -1,4 +1,5 @@
 import { atom } from 'jotai';
+import { userAtom } from './userAtoms';
 import type { CardFace, PlayedCard, RoundScoreRecord } from '../../types/messages';
 
 export const activePlayerIdAtom = atom<string | null>(null);
@@ -15,6 +16,11 @@ export const currentUserBetAtom = atom<number | null>(0);
 export const handSizeAtom = atom<number>(0);
 
 export const seatOrderAtom = atom<string[]>([]);
+export const joiningNextRoundAtom = atom(false);
+export const spectatingAtom = atom(get => {
+  const seats = get(seatOrderAtom);
+  return seats.length > 0 && !seats.includes(get(userAtom)?.id ?? '');
+});
 export const reconnectUntilAtom = atom<Record<string, number>>({});
 // Server state advances immediately. Only completed tricks wait for presentation.
 type TrickResult = {

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { animate, motion, useReducedMotion } from 'motion/react';
+import { animate, motion } from 'motion/react';
+import { useGameReducedMotion } from '../../state/motion';
 import { createPortal } from 'react-dom';
 import { useAtomValue } from 'jotai';
 import { X } from 'lucide-react';
@@ -10,7 +11,7 @@ import styles from './Scoreboard.module.css';
 
 function Total({ points }: { points: number }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const reduce = useReducedMotion();
+  const reduce = useGameReducedMotion();
   useEffect(() => {
     const el = ref.current;
     if (!el || reduce) return;
@@ -24,7 +25,7 @@ function Total({ points }: { points: number }) {
 }
 
 export function ScoreTable({ final = false }: { final?: boolean }) {
-  const reduce = useReducedMotion();
+  const reduce = useGameReducedMotion();
   const history = useAtomValue(roundHistoryAtom);
   const scores = useAtomValue(scoresAtom);
   const playerBets = useAtomValue(playerBetsAtom);

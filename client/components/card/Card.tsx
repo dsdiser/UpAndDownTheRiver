@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { motion } from 'motion/react';
+import { useGameReducedMotion } from '../../state/motion';
 import styles from './Card.module.css';
 import type { CardFace } from '../../types/cards';
 
@@ -54,7 +55,7 @@ export const Card: React.FC<CardProps> = ({
   style,
 }) => {
   const [isTouchDevice, setIsTouchDevice] = useState(false);
-  const reduce = useReducedMotion();
+  const reduce = useGameReducedMotion();
 
   // Detect if device supports touch on mount
   useEffect(() => {

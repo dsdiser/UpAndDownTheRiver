@@ -105,3 +105,18 @@
   color: var(--river-mint);
   text-decoration: underline;
 }
+
+.motion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.motion input {
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--river-mint);
+  cursor: pointer;
+}

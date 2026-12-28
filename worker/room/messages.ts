@@ -85,6 +85,7 @@ export function buildGameStateSyncMessage(
     roundTricksWon: gameState.roundTricksWon ?? Object.fromEntries(gameState.turnOrder.map((id) => [id, 0])),
     roundHistory: gameState.roundHistory ?? [],
     turnOrder: gameState.turnOrder,
+    joiningNextRound: gameState.nextRoundSeats?.includes(recipientUserId) || undefined,
     trick: gameState.currentTrick,
     playedCards: gameState.playedCards,
     playerHandSizes: Object.fromEntries(

@@ -1,12 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { Mesh, Plane, Program, Renderer } from 'ogl';
 import { useAtomValue } from 'jotai';
+import { reducedMotionAtom } from '../../state/motion';
 import { gameStateAtom } from '../../state/gameStateAtom';
 import { trickResultAtom } from '../../state/gameAtoms';
 import { GameState } from '../../types/gameState';
 import styles from './Background.module.css';
 
 const waveSpeed = 0.36;
+const calmSpeed = 0.36;
 const transitionSeconds = 30;
 
 function smoothStep(t: number) {
@@ -147,11 +149,12 @@ export default function RiverSurface() {
   const ref = useRef<HTMLDivElement>(null);
   const phase = useAtomValue(gameStateAtom);
   const result = useAtomValue(trickResultAtom);
-  const mode = useRef(phase);
+  const reduce = useAtomValue(reducedMotionAtom);
+  const mode = useRef({ playing: false, reduce });
   useEffect(() => {
     // Finish collecting the last trick before the river settles for betting.
-    mode.current = result ? GameState.PlayingTricks : phase;
-  }, [phase, result]);
+    mode.current = { playing: !reduce && (!!result || phase === GameState.PlayingTricks), reduce };
+  }, [phase, result, reduce]);
 
   useEffect(() => {
     const container = ref.current;
@@ -174,21 +177,23 @@ export default function RiverSurface() {
     let frame = 0;
     let previous = 0;
     let swirlProgress = 0;
-    let calmProgress = 0;
+    let calmProgress = mode.current.reduce ? 1 : 0;
     const draw = () => {
       const now = performance.now();
       const elapsed = previous ? (now - previous) * 0.001 : 0;
       const dt = Math.min(elapsed, 0.1);
-      const step = elapsed / transitionSeconds;
+      const { playing, reduce } = mode.current;
+      const step = elapsed / (reduce ? 1.5 : transitionSeconds);
       const { whirl, spin, calm, time } = uniforms;
       const advance = (progress: number, active: boolean) =>
         active ? Math.min(1, progress + step) : Math.max(0, progress - step);
-      swirlProgress = advance(swirlProgress, mode.current === GameState.PlayingTricks);
-      calmProgress = advance(calmProgress, mode.current !== GameState.PlayingTricks);
+      swirlProgress = advance(swirlProgress, playing);
+      calmProgress = advance(calmProgress, !playing);
       whirl.value = smoothStep(swirlProgress);
       calm.value = smoothStep(calmProgress);
-      spin.value = (spin.value + dt * whirl.value * 0.16) % (2 * Math.PI);
-      time.value += dt * waveSpeed * (1 - 0.64 * calm.value - 0.55 * whirl.value);
+      spin.value = (spin.value + dt * whirl.value * (reduce ? 0 : 0.16)) % (2 * Math.PI);
+      const speed = reduce ? calmSpeed : 1 - (1 - calmSpeed) * calm.value - 0.55 * whirl.value;
+      time.value += dt * waveSpeed * speed;
       previous = now;
       renderer.render({ scene: mesh });
       if (!reducedMotion.matches) frame = requestAnimationFrame(draw);

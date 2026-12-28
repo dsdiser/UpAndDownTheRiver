@@ -85,3 +85,36 @@
   background: color-mix(in srgb, var(--river-depth) 52%, transparent);
 }
 .gameScreen[aria-hidden=true] { pointer-events: none; }
+
+.spectator {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+  padding: 8px 12px;
+  background: var(--river-depth);
+  border: 1px solid var(--river-edge);
+  border-radius: 14px;
+  font-size: clamp(13px, 3.5vw, 17px);
+  box-shadow: 0 4px 0 #0004;
+}
+
+.spectator div {
+  display: flex;
+  padding: 3px;
+  background: var(--river-channel);
+  border-radius: 9px;
+}
+
+.spectator button {
+  padding: 7px 12px;
+  color: var(--river-foam);
+  background: transparent;
+}
+
+.spectator button[aria-pressed=true] {
+  color: var(--river-depth);
+  background: var(--river-mint);
+}

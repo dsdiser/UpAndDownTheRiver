@@ -1,8 +1,9 @@
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useGameReducedMotion } from '../../state/motion';
 import { useContext, useEffect } from 'react';
 import { useAtom, useAtomValue } from 'jotai';
 import { gameStateAtom } from '../../state/gameStateAtom';
-import { gameRoundAtom, roundHistoryAtom, roundAnnouncementAtom, scoresAtom, trickResultAtom } from '../../state/gameAtoms';
+import { joiningNextRoundAtom, spectatingAtom, gameRoundAtom, roundHistoryAtom, roundAnnouncementAtom, scoresAtom, trickResultAtom } from '../../state/gameAtoms';
 import { userAtom } from '../../state/userAtoms';
 import { GameState } from '../../types/gameState';
 import { MessageType } from '../../../types/messages';
@@ -12,14 +13,37 @@ import Hand from '../hand/Hand';
 import PlayerSeats from '../player-seats/PlayerSeats';
 import styles from './Game.module.css';
 
+function SpectatorControls() {
+  const round = useAtomValue(gameRoundAtom);
+  const joining = useAtomValue(joiningNextRoundAtom);
+  const send = useContext(WebsocketContext);
+  if (!round) return null;
+  const final = round.number === round.count;
+  const choose = (join: boolean) => send({
+    type: MessageType.NextRoundSeat, roundNumber: round.number, join,
+  });
+
+  return (
+    <section className={styles.spectator} aria-label="Spectator options">
+      <span role="status">{final ? 'Spectating the final round' :
+        joining ? `Joining round ${round.number + 1}` : `Watching round ${round.number}`}</span>
+      {!final && <div>
+        <button aria-pressed={!joining} onClick={() => choose(false)}>Spectate</button>
+        <button aria-pressed={joining} onClick={() => choose(true)}>Join next round</button>
+      </div>}
+    </section>
+  );
+}
+
 export default function Game() {
+  const spectating = useAtomValue(spectatingAtom);
   const phase = useAtomValue(gameStateAtom);
   const user = useAtomValue(userAtom);
   const scores = useAtomValue(scoresAtom);
   const currentRound = useAtomValue(gameRoundAtom);
   const history = useAtomValue(roundHistoryAtom);
   const trick = useAtomValue(trickResultAtom);
-  const reduce = useReducedMotion();
+  const reduce = useGameReducedMotion();
   const [announcement, setAnnouncement] = useAtom(roundAnnouncementAtom);
   const send = useContext(WebsocketContext);
   const ids = Object.keys(scores);
@@ -56,7 +80,7 @@ export default function Game() {
     <>
       <div className={styles.gameScreen} aria-hidden={ended}>
         <PlayerSeats name={name} winners={winners} />
-        {!ended && <Hand key={trick?.round ?? currentRound?.number} />}
+        {!ended && (spectating ? <SpectatorControls /> : <Hand key={trick?.round ?? currentRound?.number} />)}
         {!trick && announcement && phase === GameState.Betting && (
           <div className={styles.announcement} role="status"
             onAnimationEnd={e => { if (e.target === e.currentTarget) setAnnouncement(null); }}>

@@ -21,6 +21,7 @@ export type RoomGameState = {
   playedCards: PlayedCard[];
   currentTrick: PlayedCard[];
   turnOrder: string[];
+  nextRoundSeats?: string[];
   activePlayerId: string | null;
   roundStartingPlayerId: string | null;
   roundTricksWon: Record<string, number>;
@@ -180,6 +181,7 @@ export function dealCardsForRound(
 
   return {
     ...gameState,
+    nextRoundSeats: undefined,
     phase: GameState.Betting,
     roundNumber: nextRoundNumber,
     maxHandSize,

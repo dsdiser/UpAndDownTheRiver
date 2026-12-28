@@ -1,7 +1,7 @@
 import { isLegalCardPlay } from '../game/tricks';
 import { GameState } from '../../client/types/gameState';
 import { guestIdFromSecret } from '../../types/guest-identity';
-import { MAX_PLAYERS, ROOM_FULL_CLOSE_CODE } from '../../types/game-limits';
+import { MAX_PLAYERS, ROOM_FULL_CLOSE_CODE, roundCountBounds } from '../../types/game-limits';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoomDO } from '../room/room-do';
 import { buildInitialGameState } from '../game/state';
@@ -341,4 +341,61 @@ it('commits simultaneous timeout bets and consecutive automatic plays once per e
   const restored = await new RoomDO(state as any, {}).games.getRoomGameState('batch');
   expect(restored?.activePlayerId).toBe(user1);
   expect(restored?.currentTrick.map(play => play.userId)).toEqual(missing.map(m => m.id));
+});
+
+describe('mid-round spectators', () => {
+  it('counts seated players instead of spectators for active round limits', () => {
+    const members = Array.from({ length: 8 }, (_, i) => String(i));
+    expect(roundCountBounds(members).max).toBe(11);
+    expect(roundCountBounds(members, 2, members.slice(0, 4)).max).toBe(19);
+  });
+
+  it('does not offer a seat after the final deal', async () => {
+    const room = new RoomDO(makeState() as any, {});
+    const viewer = new Socket();
+    const game = buildInitialGameState([{ id: user1 }], 1);
+    await room.games.saveRoomGameState('r1', game);
+    await join(room, viewer, 'r1', user2);
+    await room.webSocketMessage(viewer as any, JSON.stringify({
+      roomId: 'r1', userId: user2, id: 'seat', type: 'game:next-round-seat', roundNumber: 1, join: true,
+    }));
+    expect(game.nextRoundSeats).toBeUndefined();
+  });
+
+  it.each(['watch', 'cancel', 'join'])('deals only to volunteers after a spectator chooses to %s', async choice => {
+    const player = new Socket();
+    const viewer = new Socket();
+    const state = makeState();
+    const room = new RoomDO(state as any, {});
+    await join(room, player, 'r1', user1);
+    const game = buildInitialGameState([{ id: user1 }], 5);
+    await room.games.saveRoomGameState('r1', game);
+    await join(room, viewer, 'r1', user2);
+    const send = (socket: Socket, message: object) => room.webSocketMessage(socket as any, JSON.stringify({
+      roomId: 'r1', userId: socket === player ? user1 : user2, id: 'action', ...message,
+    }));
+    const seat = { type: 'game:next-round-seat', roundNumber: 1, join: true };
+    expect(viewer.sent.find(m => m.type === 'game:state:sync').playerHand).toEqual([]);
+    await send(viewer, { type: 'lobby:round-count', roundCount: 1 });
+    await send(viewer, { type: 'bet:placed', bet: 1 });
+    await send(viewer, { ...seat, roundNumber: 2 });
+    expect(game.roundCount).toBe(5);
+    expect(game.playerBets[user2]).toBeUndefined();
+    expect(game.nextRoundSeats).toBeUndefined();
+    if (choice !== 'watch') await send(viewer, seat);
+    if (choice === 'cancel') await send(viewer, { ...seat, join: false });
+
+    const reconnected = new Socket();
+    await join(room, reconnected, 'r1', user2);
+    const snapshot = reconnected.sent.find(m => m.type === 'game:state:sync');
+    expect(!!snapshot.joiningNextRound).toBe(choice === 'join');
+    expect(snapshot.playerHand).toEqual([]);
+    await send(player, { type: 'bet:placed', bet: 1 });
+    await send(player, { type: 'card:play:request', card: game.playerHands[user1][0] });
+    const next = (await room.games.getRoomGameState('r1'))!;
+    expect(next.turnOrder).toEqual(choice === 'join' ? [user1, user2] : [user1]);
+    expect(next.roundHistory[0].playerScores[user2]).toBeUndefined();
+    expect(next.playerHands[user2]?.length ?? 0).toBe(choice === 'join' ? 2 : 0);
+    expect(next.nextRoundSeats).toBeUndefined();
+  });
 });

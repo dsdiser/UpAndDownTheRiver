@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
+import { useAtom, useAtomValue } from 'jotai';
+import { reducedMotionAtom } from '../../state/motion';
+import { spectatingAtom } from '../../state/gameAtoms';
+import { gameStateAtom } from '../../state/gameStateAtom';
+import { GameState } from '../../types/gameState';
 import RoundCount from '../round-count/RoundCount';
 import styles from './SettingsMenu.module.css';
 
 export default function SettingsMenu({ showAbout, onHelp }: { showAbout: boolean; onHelp: () => void }) {
+  const [reduce, setReduce] = useAtom(reducedMotionAtom);
+  const spectating = useAtomValue(spectatingAtom);
+  const phase = useAtomValue(gameStateAtom);
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -43,9 +51,13 @@ export default function SettingsMenu({ showAbout, onHelp }: { showAbout: boolean
         </span>
       </button>
       <div id="game-settings" className={styles.panel} inert={!open} aria-hidden={!open}>
-        <div className={styles.roundsRow}>
+        {(!spectating || phase === GameState.GameEnded) && <div className={styles.roundsRow}>
           <RoundCount id="settings-round-count" />
-        </div>
+        </div>}
+        <label className={styles.motion}>
+          <input type="checkbox" checked={reduce} onChange={event => setReduce(event.target.checked)} />
+          Reduce motion
+        </label>
         <button type="button" className={styles.help} aria-haspopup="dialog" onClick={() => {
           setOpen(false);
           button.current?.focus();

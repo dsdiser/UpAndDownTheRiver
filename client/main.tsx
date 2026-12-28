@@ -9,6 +9,7 @@ import useWebsocket from './hooks/useWebsocket';
 import DebugOverlay from './components/debug-overlay/DebugOverlay';
 import Background from './components/background/RiverSurface';
 import { userAtom, roomMembersAtom } from './state/userAtoms';
+import { reducedMotionAtom } from './state/motion';
 import { gameStateAtom } from './state/gameStateAtom';
 import { GameState } from './types/gameState';
 import { AvatarOverlay } from './components/avatar-overlay/AvatarOverlay';
@@ -24,17 +25,19 @@ import { WebsocketContext } from './context/WebsocketContext';
 const inIframe = window.self !== window.top;
 
 const App: React.FC = () => {
+  const reduce = useAtomValue(reducedMotionAtom);
+  React.useEffect(() => {
+    document.documentElement.toggleAttribute('data-reduce-motion', reduce);
+  }, [reduce]);
   const shouldAuth = inIframe; // Only authenticate if in an iframe (i.e. in Discord)
   preloadCardImages(); // Preload card images on app start for smoother experience later
 
   return (
-    <MotionConfig reducedMotion="user">
-      <JotaiProvider>
-        <Background />
-        <DiscordContextProvider authenticateWithDiscord={shouldAuth}>
-          <RiverApp />
-        </DiscordContextProvider>
-      </JotaiProvider>
+    <MotionConfig reducedMotion={reduce ? 'always' : 'user'}>
+      <Background />
+      <DiscordContextProvider authenticateWithDiscord={shouldAuth}>
+        <RiverApp />
+      </DiscordContextProvider>
     </MotionConfig>
   );
 };
@@ -105,6 +108,6 @@ const RiverApp: React.FC = () => {
 const root = ReactDOM.createRoot(document.getElementById('app')!);
 root.render(
   <React.StrictMode>
-    <App />
+    <JotaiProvider><App /></JotaiProvider>
   </React.StrictMode>
 );

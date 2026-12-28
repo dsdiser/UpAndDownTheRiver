@@ -1,4 +1,5 @@
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useGameReducedMotion } from '../../state/motion';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useContext, useEffect, useState } from 'react';
 import { Avatar } from '../avatar/Avatar';
@@ -40,7 +41,7 @@ export default function PlayerSeats({ name, winners }: { winners: string[]; name
   const result = useAtomValue(trickResultAtom);
   const round = useAtomValue(gameRoundAtom);
   const finish = useSetAtom(finishResultAtom);
-  const reduce = useReducedMotion();
+  const reduce = useGameReducedMotion();
   const [collected, setCollected] = useState<typeof result>(null);
   useEffect(() => {
     if (!result) return;
@@ -63,7 +64,6 @@ export default function PlayerSeats({ name, winners }: { winners: string[]; name
   const betting = !result && phase === GameState.Betting;
   const ended = !result && phase === GameState.GameEnded;
   const submitted = bets[userId] != null;
-  const waiting = members.filter(m => !seats.includes(m.id));
   const seated = seats.includes(userId);
   const pending = Object.keys(deadlines).filter(id => seats.includes(id) && deadlines[id] > 0);
   const blocked = pending.some(id => betting ? bets[id] == null : active === id);
@@ -92,9 +92,6 @@ export default function PlayerSeats({ name, winners }: { winners: string[]; name
 
   return (
     <section className={styles.seatsContainer}>
-      {!ended && !result && waiting.length > 0 && <div className={styles.notice}>
-        {seated ? `${waiting.length} waiting for the next deal` : 'You’ll join on the next deal'}
-      </div>}
       {!ended && !result && pending.length > 0 && <div className={styles.notice}>
         After the countdown, missing bets default to zero and the game plays legal cards for offline seats.
         {seated && blocked && <button className="toolbar-button" onClick={() => send({ type: MessageType.EndStalledGame })}>End Game</button>}
