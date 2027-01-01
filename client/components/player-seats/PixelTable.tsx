@@ -35,7 +35,7 @@ function drawTable(canvas: HTMLCanvasElement) {
   const shadowRows = canvas.height - h;
   const shadowInset = Math.max(1, Math.round(shadowRows / 4));
   const shadowDrop = depth + shadowRows;
-  const castShadow = '#111022';
+  const castShadow = palette.getPropertyValue('--river-shadow').trim();
   ctx.save();
   ctx.translate(Math.round(shadowInset * rimScale), 0);
   ctx.globalAlpha = .2;

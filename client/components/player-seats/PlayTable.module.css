@@ -61,7 +61,7 @@
   font: 800 14px/1.15 monospace;
   white-space: nowrap;
   background: var(--river-depth);
-  box-shadow: 0 3px 0 #030c16;
+  box-shadow: 0 3px 0 var(--river-shadow);
   position: relative;
 }
 .badge strong { color: var(--river-sun); font-size: 11px; }
@@ -85,7 +85,7 @@
   border-radius: 6%;
 }
 .spot img {
-  box-shadow: 0 2px 5px #00132288;
+  box-shadow: 0 2px 5px color-mix(in srgb, var(--river-shadow) 55%, transparent);
 }
 .backs > img {
   position: absolute;
@@ -170,9 +170,9 @@
   position: relative;
   width: var(--trump);
   aspect-ratio: 5 / 7;
-  background: #00191f33;
+  background: color-mix(in srgb, var(--river-depth) 30%, transparent);
   border-radius: 6%;
-  outline: 2px dashed #adf1dd88;
+  outline: 2px dashed var(--river-edge);
   outline-offset: 3px;
 }
 .spot span {

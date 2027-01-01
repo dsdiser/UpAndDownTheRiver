@@ -63,7 +63,7 @@
   border: 1px solid var(--river-edge);
   border-radius: 5px;
   background: var(--menu-background);
-  color: white;
+  color: var(--river-foam);
 }
 
 .menu[data-open='true'] .panel {

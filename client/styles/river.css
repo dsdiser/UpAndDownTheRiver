@@ -5,4 +5,6 @@
   --river-panel: color-mix(in oklab, var(--river-depth) 95%, transparent);
   --river-edge: color-mix(in oklab, var(--river-ripple) 65%, transparent);
   --river-active: color-mix(in oklab, var(--river-depth) 74%, var(--river-mint));
+  --river-shadow: color-mix(in srgb, var(--river-depth) 50%, black);
+  --river-divider: color-mix(in srgb, var(--river-foam) 14%, transparent);
 }

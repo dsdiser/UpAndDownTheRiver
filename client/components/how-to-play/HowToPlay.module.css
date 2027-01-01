@@ -9,7 +9,7 @@
   border-radius: 18px;
   background: var(--river-depth);
   color: var(--river-foam);
-  box-shadow: 0 16px 60px #0007;
+  box-shadow: 0 16px 60px color-mix(in srgb, var(--river-shadow) 47%, transparent);
   text-align: left;
   overscroll-behavior: contain;
 }

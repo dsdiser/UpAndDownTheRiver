@@ -15,7 +15,7 @@
   box-sizing: border-box;
   background: var(--river-panel);
   border: 1px solid var(--river-crest);
-  box-shadow: 0 14px 42px #0006;
+  box-shadow: 0 14px 42px color-mix(in srgb, var(--river-shadow) 40%, transparent);
   border-radius: 20px;
   overflow: hidden;
 }
@@ -44,7 +44,7 @@
   border: 1px solid var(--river-mint);
   border-radius: 18px;
   background: var(--river-depth);
-  box-shadow: 0 12px 40px #0007;
+  box-shadow: 0 12px 40px color-mix(in srgb, var(--river-shadow) 47%, transparent);
   font-size: clamp(32px, 5vw, 48px);
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -100,7 +100,7 @@
   border: 1px solid var(--river-edge);
   border-radius: 14px;
   font-size: clamp(13px, 3.5vw, 17px);
-  box-shadow: 0 4px 0 #0004;
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--river-shadow) 27%, transparent);
 }
 
 .spectator div {

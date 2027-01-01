@@ -10,7 +10,7 @@
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(2, 12, 19, 0.78);
+  background: color-mix(in srgb, var(--river-depth) 78%, transparent);
   backdrop-filter: blur(3px);
 }
 
@@ -24,7 +24,7 @@
   border-radius: 10px;
   background: var(--river-depth);
   color: var(--river-foam);
-  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 18px 60px color-mix(in srgb, var(--river-shadow) 55%, transparent);
 }
 
 .tableScroller {
@@ -43,8 +43,8 @@
 .table td {
   min-width: 3.5rem;
   padding: 10px 6px;
-  border-right: 1px solid rgba(255, 255, 255, 0.1);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-right: 1px solid var(--river-divider);
+  border-bottom: 1px solid var(--river-divider);
 }
 
 .table thead th {
