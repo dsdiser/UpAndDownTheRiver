@@ -152,7 +152,9 @@ export default function PlayTable({ round, champions, seats, userId, sizes, tric
                       '--card-x': played.x, '--card-y': played.y,
                       '--stack-index': index, '--stack-offset': (trick.length - 1) / 2 - index,
                     } as CSSProperties}>
-                    <CardFace face={card} fromHand={owner === userId} />
+                    <div className={styles.landing}>
+                      <CardFace face={card} fromHand={owner === userId} />
+                    </div>
                   </div>
                 );
               })}

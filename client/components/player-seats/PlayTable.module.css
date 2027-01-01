@@ -213,6 +213,11 @@
   --stack-x: calc(var(--stack-offset) * var(--stack-step));
   transform: translate(var(--card-x), var(--card-y));
 }
+.landing {
+  height: 100%;
+  transform-origin: center bottom;
+  filter: drop-shadow(0 2px 1px color-mix(in srgb, var(--river-shadow) 40%, transparent));
+}
 .middle[data-complete=true] .toss { z-index: var(--stack-index); }
 .middle[data-complete=true][data-reduced-motion=true] .toss { transform: translateX(var(--stack-x)); }
 .middle[data-complete=true][data-reduced-motion=true] .reference { opacity: 0; }
@@ -224,10 +229,23 @@
     31% { transform: translateY(-.2em) scale(.98, 1.04); }
     57% { transform: translateY(-.04em); }
   }
-  .toss[data-local=false] img { animation: deal var(--card-arrival) ease-out both; }
+  .middle[data-reduced-motion=false] .toss[data-local=false] img {
+    animation: deal var(--card-arrival) cubic-bezier(.42, 0, .72, 1) both;
+  }
   @keyframes deal {
     from { transform: translate(calc(var(--seat-x) - var(--card-x)), calc(var(--seat-y) - var(--card-y) - var(--icon))) rotate(-18deg) scale(.6); }
-    78% { transform: scale(1.08) rotate(3deg); }
+    85% { transform: translateY(-2px) rotate(1deg) scale(1.01); }
+  }
+  .middle[data-reduced-motion=false] .landing {
+    animation: hitFelt var(--impact-duration) var(--impact-start) ease-out;
+  }
+  @keyframes hitFelt {
+    0% { filter: drop-shadow(0 5px 4px color-mix(in srgb, var(--river-shadow) 35%, transparent)); }
+    30% {
+      transform: scale(1.02, .96);
+      filter: drop-shadow(0 1px 0 color-mix(in srgb, var(--river-shadow) 70%, transparent));
+    }
+    67% { transform: translateY(-.75px); }
   }
   .middle[data-complete=true][data-reduced-motion=false] .reference {
     animation: hideReference .14s var(--stack-start) ease-out forwards;
@@ -238,6 +256,7 @@
       calc(var(--stack-start) + var(--stack-index) * var(--stack-stagger)) ease-in-out forwards;
   }
   @keyframes gather {
+    78% { transform: translateX(var(--stack-x)) scale(1.01, .985); }
     to { transform: translateX(var(--stack-x)); }
   }
 }
