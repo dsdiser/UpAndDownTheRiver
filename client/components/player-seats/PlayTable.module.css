@@ -14,11 +14,13 @@
 }
 
 .felt {
+  --table-shadow-space: 42px;
   position: absolute;
   inset: 0;
   width: 100%;
-  height: 100%;
+  height: calc(100% + var(--table-shadow-space));
   image-rendering: pixelated;
+  pointer-events: none;
 }
 .seat, .middle { --icon: clamp(36px, 11cqh, 52px); }
 .seat {
@@ -271,6 +273,7 @@
 @media (max-height: 500px) and (min-width: 540px) {
   .stage { flex-basis: 236px; }
   .oval { inset: 48px 47px 19px; }
+  .felt { --table-shadow-space: 28px; }
   .backs { height: 25px; }
   .seat { width: 84px; }
   .seat, .middle { --icon: 24px; }

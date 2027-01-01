@@ -3,38 +3,59 @@ import styles from './PlayTable.module.css';
 
 // Draw in integer scanlines so the rim steps stay crisp in either orientation.
 function drawTable(canvas: HTMLCanvasElement) {
-  const pixel = Math.max(2, Math.round(Math.min(canvas.clientWidth, canvas.clientHeight) / 156));
+  const palette = getComputedStyle(canvas);
+  const shadowSpace = parseFloat(palette.getPropertyValue('--table-shadow-space'));
+  const tableHeight = canvas.clientHeight - shadowSpace;
+  const pixel = Math.max(2, Math.round(Math.min(canvas.clientWidth, tableHeight) / 156));
   const w = canvas.width = Math.round(canvas.clientWidth / pixel);
-  const h = canvas.height = Math.round(canvas.clientHeight / pixel);
+  const h = Math.round(tableHeight / pixel);
+  canvas.height = Math.round(canvas.clientHeight / pixel);
   const ctx = canvas.getContext('2d');
   if (!ctx || Math.min(w, h) < 32) return;
 
+  const depth = Math.min(12, Math.max(6, Math.round(Math.min(w, h) / 12)));
+  const topHeight = h - depth;
   const cx = w / 2;
-  const cy = (h - 6) / 2;
-  const oval = (inset: number, drop: number, color: string | CanvasPattern) => {
+  const cy = topHeight / 2;
+  const rimScale = Math.min(1, Math.min(w, topHeight) / 40);
+  const oval = (rimInset: number, drop: number, color: string | CanvasPattern) => {
+    const inset = Math.round(rimInset * rimScale);
     ctx.fillStyle = color;
     const ry = cy - inset;
-    for (let y = inset; y < h - 6 - inset; y++) {
+    for (let y = inset; y < topHeight - inset; y++) {
       const edge = Math.round(cx - (cx - inset) * Math.sqrt(1 - ((y + .5 - cy) / ry) ** 2));
       ctx.fillRect(edge, y + drop, w - 2 * edge, 1);
     }
   };
 
-  const styles = getComputedStyle(canvas);
-  const color = (name: string) => styles.getPropertyValue('--koi-' + name).trim();
+  const color = (name: string) => palette.getPropertyValue('--koi-' + name).trim();
   const ink = color('ink');
-  const gold = color('gold');
-  const pearl = color('pearl');
-  const wake = color('wake');
-  oval(0, 6, ink);
-  oval(2, 5, color('shadow'));
-  oval(2, 3, color('red'));
+
+  // Project the silhouette down and right onto the water below the table.
+  const shadowRows = canvas.height - h;
+  const shadowInset = Math.max(1, Math.round(shadowRows / 4));
+  const shadowDrop = depth + shadowRows;
+  const castShadow = '#111022';
+  ctx.save();
+  ctx.translate(Math.round(shadowInset * rimScale), 0);
+  ctx.globalAlpha = .2;
+  oval(shadowInset, shadowDrop, castShadow);
+  ctx.globalAlpha = .24;
+  oval(shadowInset + 2, shadowDrop - 1, castShadow);
+  ctx.restore();
+
+  // Offset the lower layers so the front edge reads as a shaded side wall.
+  oval(0, depth, ink);
+  oval(1, depth - 2, color('shadow'));
+  oval(1, Math.round(depth / 2), color('red'));
+
+  // Shift the bevel inward and down to give its upper edge a wider highlight.
   oval(0, 0, ink);
-  oval(2, 0, gold);
-  oval(4, 0, color('orange'));
+  oval(2, 0, color('gold'));
+  oval(4, 1, color('orange'));
   oval(7, 0, color('shade'));
   oval(9, 0, color('trim'));
-  oval(11, 0, ink);
+  oval(11, 1, ink);
   oval(13, 0, color('deep'));
   oval(14, 2, color('edge'));
 
@@ -53,56 +74,6 @@ function drawTable(canvas: HTMLCanvasElement) {
     }
   }
   oval(15, 2, ctx.createPattern(tile, 'repeat') ?? color('felt'));
-
-  const fish = [
-    '...........kkk..........',
-    '..........krrrkkk.......',
-    'kk......kkkooooookkk....',
-    'kwkk..kkwwwwrrrwwwwwkk..',
-    'kwwwkkwwwwwrrrrrwwwwwk..',
-    '.krrrwwoowwwrrrwwwwkwok.',
-    '..krrowooowwwwwwwwwkwwk.',
-    '.krwwwwooowwwwrrrwwwwok.',
-    'kwwwkksssswwwwrrrwwwkk..',
-    'kwkk..kkkksssssssskk....',
-    'kk........kkkoookk......',
-    '............krrrk.......',
-    '.............kkk........',
-  ];
-  const paints: Record<string, string> = {
-    k: ink, r: color('spot'), o: color('fin'), w: pearl, s: color('belly'),
-  };
-  for (let i = 0; i < 8; i++) {
-    const angle = (i + .5) * Math.PI / 4;
-    const x = Math.round(cx + (cx - 14) * Math.cos(angle));
-    const y = Math.round(cy + (cy - 14) * Math.sin(angle));
-    ctx.save();
-    ctx.translate(x, y);
-    if (Math.abs(Math.cos(angle)) > .5) {
-      if (y < cy) ctx.scale(-1, 1);
-      fish.forEach((row, j) => [...row].forEach((key, k) => {
-        if (key === '.') return;
-        ctx.fillStyle = paints[key];
-        ctx.fillRect(k - 12, j - 6, 1, 1);
-      }));
-      ctx.fillStyle = wake;
-      ctx.fillRect(-23, 2, 7, 1);
-      ctx.fillRect(14, -4, 3, 1);
-      ctx.fillRect(15, -5, 1, 3);
-      ctx.fillStyle = pearl;
-      ctx.fillRect(-17, -2, 5, 1);
-      ctx.fillRect(17, -7, 3, 1);
-      ctx.fillRect(18, -8, 1, 3);
-    } else {
-      ctx.fillStyle = gold;
-      ctx.fillRect(-3, 0, 7, 1);
-      ctx.fillRect(0, -3, 1, 7);
-      ctx.fillRect(-1, -1, 3, 3);
-      ctx.fillStyle = pearl;
-      ctx.fillRect(0, 0, 1, 1);
-    }
-    ctx.restore();
-  }
 }
 
 export default function PixelTable() {
