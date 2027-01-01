@@ -1,9 +1,10 @@
 import { motion, AnimatePresence } from 'motion/react';
-import { memo, useCallback, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { cardSuit, trickCardStrength } from '../../../types/card-rules';
 import type { PlayedCard } from '../../../types/messages';
 import PixelTable, { type FeltBounds } from './PixelTable';
+import { layoutPlayedCards, playDistance, seatPosition } from './play-layout';
 import TableSeat, { type SeatBadge } from './TableSeat';
 import { trickAnimationTiming, trickCardArrivalMs, trickCollectionDelayMs } from './trick-animation';
 import styles from './PlayTable.module.css';
@@ -27,36 +28,6 @@ type Props = {
   name: (id: string) => string;
 };
 
-// Clockwise from six o'clock. Spectators see the first seat at the bottom.
-function seatPosition(index: number, count: number) {
-  const angle = 2 * Math.PI * index / count;
-  return { x: -49 * Math.sin(angle), y: 49 * Math.cos(angle) };
-}
-
-type PlayArea = FeltBounds & { cardWidth: number; cardHeight: number };
-const playDistance = .61;
-
-function playedPosition(seat: ReturnType<typeof seatPosition>, area: PlayArea | null) {
-  if (!area) return { x: `${seat.x * playDistance}cqw`, y: `${seat.y * playDistance}cqh` };
-
-  const dx = seat.x * playDistance * area.width / 100;
-  const dy = seat.y * playDistance * area.height / 100 - area.centerOffsetY;
-  const x = Math.abs(dx) / area.radiusX;
-  const y = Math.abs(dy) / area.radiusY;
-  const halfWidth = area.cardWidth / (2 * area.radiusX);
-  const halfHeight = area.cardHeight / (2 * area.radiusY);
-  if (Math.hypot(x + halfWidth, y + halfHeight) <= 1) {
-    return { x: `${dx}px`, y: `${dy + area.centerOffsetY}px` };
-  }
-
-  // Pull the card toward the felt center until its farthest corner fits.
-  const squaredDistance = x * x + y * y;
-  const dot = x * halfWidth + y * halfHeight;
-  const clearance = 1 - halfWidth * halfWidth - halfHeight * halfHeight;
-  const scale = clearance > 0 ? clearance / (dot + Math.sqrt(dot * dot + squaredDistance * clearance)) : 0;
-  return { x: `${dx * scale}px`, y: `${dy * scale + area.centerOffsetY}px` };
-}
-
 function CardFace({ face, fromHand }: { face: string; fromHand?: boolean }) {
   const [suit, rank] = face.split('_');
   return <motion.img layoutId={fromHand ? `card-${face}` : undefined} transition={{ layout: { duration: trickCardArrivalMs / 1000, ease: "easeOut" } }} src={`/images/cards/card_${face}.png`} alt={`${rank.replace(/^0/, '')} of ${suit}`} />;
@@ -67,11 +38,31 @@ const StaticCardFace = memo(CardFace);
 export default function PlayTable({ round, champions, seats, userId, sizes, trick, trump, active, winner,
   reducedMotion, onCollected, betting, canSubmitBet, betControls, seatBadge, name }: Props) {
   const playRef = useRef<HTMLDivElement>(null);
-  const [playArea, setPlayArea] = useState<PlayArea | null>(null);
-  const handleFeltResize = useCallback((felt: FeltBounds | null) => {
+  const referenceRef = useRef<HTMLDivElement>(null);
+  const trumpLabelRef = useRef<HTMLSpanElement>(null);
+  const [felt, setFelt] = useState<FeltBounds | null>(null);
+  const [cardLayout, setCardLayout] = useState<ReturnType<typeof layoutPlayedCards>>(null);
+  const seatCount = seats.length;
+  useLayoutEffect(() => {
     const play = playRef.current;
-    setPlayArea(felt && play ? { ...felt, cardWidth: play.offsetWidth + 1, cardHeight: play.offsetHeight + 1 } : null);
-  }, []);
+    const reference = referenceRef.current;
+    const label = trumpLabelRef.current;
+    if (!felt || !play || !reference || !label || betting) return;
+
+    const base = play.getBoundingClientRect();
+    const reserved = reference.getBoundingClientRect();
+    const centerX = base.left + base.width / 2;
+    const centerY = base.top + base.height / 2;
+    // Include the trump label and the outline around its card.
+    const referenceBounds = {
+      left: reserved.left - centerX - 5,
+      right: reserved.right - centerX + 5,
+      top: label.getBoundingClientRect().top - centerY,
+      bottom: reserved.bottom - centerY + 5,
+    };
+    const positions = Array.from({ length: seatCount }, (_, index) => seatPosition(index, seatCount));
+    setCardLayout(layoutPlayedCards(felt, base, positions, referenceBounds));
+  }, [felt, betting, seatCount]);
   const start = Math.max(0, seats.indexOf(userId));
   const position = (id: string) => seatPosition(seats.indexOf(id) - start, seats.length);
   const target = winner && position(winner);
@@ -83,7 +74,7 @@ export default function PlayTable({ round, champions, seats, userId, sizes, tric
   return (
     <div className={styles.stage}>
       <div className={styles.oval}>
-        <PixelTable onFeltResize={handleFeltResize} />
+        <PixelTable onFeltResize={setFelt} />
         {seats.map((id, index) => {
           const { x, y } = seatPosition(index - start, seats.length);
           return (
@@ -98,9 +89,9 @@ export default function PlayTable({ round, champions, seats, userId, sizes, tric
           <h2 key={betting ? 'bet' : active ?? 'idle'} aria-live="polite">
             {showTurn && <>{betting ? 'Your turn to bet' : 'Your turn'}<span className={styles.bounce}>!</span></>}
           </h2>
-          <div className={styles.reference}>
+          <div ref={referenceRef} className={styles.reference}>
             <motion.div layout className={styles.spot} transition={{ layout: { duration: .38, ease: "easeInOut" } }}>
-              <span>Trump</span>
+              <span ref={trumpLabelRef}>Trump</span>
               <AnimatePresence mode="wait">
                 {trump && <motion.div key={round} className={styles.face}
                   initial={{ rotateY: 90, scale: .65 }} animate={{ rotateY: 0, scale: 1 }}
@@ -118,7 +109,9 @@ export default function PlayTable({ round, champions, seats, userId, sizes, tric
             )}
           </div>
           {betControls && <motion.div layoutId="prediction" className={styles.bet}>{betControls}</motion.div>}
-          <div ref={playRef} className={styles.play} aria-label="Cards in play">
+          <div ref={playRef} className={styles.play} aria-label="Cards in play" style={{
+            '--played-scale': cardLayout?.scale ?? 1,
+          } as CSSProperties}>
             <div className={styles.cards} key={trick[0]?.card ?? "empty"} style={target ? {
               '--winner-x': `${target.x}cqw`, '--winner-y': `${target.y}cqh`,
             } as CSSProperties : undefined}
@@ -126,13 +119,15 @@ export default function PlayTable({ round, champions, seats, userId, sizes, tric
                 if (event.target === event.currentTarget && winner) onCollected();
               }}>
               {displayedTrick.map(({ card, userId: owner }, index) => {
-                const seat = position(owner);
-                const played = playedPosition(seat, playArea);
+                const seatIndex = (seats.indexOf(owner) - start + seatCount) % seatCount;
+                const seat = seatPosition(seatIndex, seatCount);
+                const played = cardLayout?.positions[seatIndex];
                 return (
                   <div key={owner + card} className={styles.toss} data-local={owner === userId}
                     role="group" aria-label={winner ? `${index + 1} of ${trick.length}, weakest to strongest, ${name(owner)}` : name(owner)} style={{
                       '--seat-x': `${seat.x}cqw`, '--seat-y': `${seat.y}cqh`,
-                      '--card-x': played.x, '--card-y': played.y,
+                      '--card-x': played ? `${played.x}px` : `${seat.x * playDistance}cqw`,
+                      '--card-y': played ? `${played.y}px` : `${seat.y * playDistance}cqh`,
                       '--stack-index': index, '--stack-offset': (trick.length - 1) / 2 - index,
                     } as CSSProperties}>
                     <div className={styles.landing}>

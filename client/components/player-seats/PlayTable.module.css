@@ -210,8 +210,8 @@
 }
 .toss {
   position: absolute;
-  inset: 0;
-  --stack-x: calc(var(--stack-offset) * var(--stack-step));
+  inset: calc((1 - var(--played-scale)) * 50%);
+  --stack-x: calc(var(--stack-offset) * var(--stack-step) * var(--played-scale));
   transform: translate(var(--card-x), var(--card-y));
 }
 .landing {
