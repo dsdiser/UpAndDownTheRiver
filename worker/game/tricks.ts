@@ -1,6 +1,6 @@
 import type { CardFace, PlayedCard } from '../../types/messages';
 import type { RoomGameState } from './state';
-import { cardRank, cardSuit, requiredSuit } from '../../types/card-rules';
+import { cardSuit, requiredSuit, trickCardStrength } from '../../types/card-rules';
 
 export function isLegalCardPlay(
   hand: CardFace[],
@@ -19,11 +19,8 @@ export function resolveTrickWinner(
   if (trick.length === 0) return null;
   const ledSuit = cardSuit(trick[0].card);
   const trumpSuit = trumpCard ? cardSuit(trumpCard) : null;
-  const trumpPlays = trumpSuit ? trick.filter(({ card }) => cardSuit(card) === trumpSuit) : [];
-  const winningSuit = trumpPlays.length > 0 ? trumpSuit : ledSuit;
-  return trick
-    .filter(({ card }) => cardSuit(card) === winningSuit)
-    .reduce((winner, candidate) => (cardRank(candidate.card) > cardRank(winner.card) ? candidate : winner));
+  const strength = ({ card }: PlayedCard) => trickCardStrength(card, ledSuit, trumpSuit);
+  return trick.reduce((winner, candidate) => strength(candidate) > strength(winner) ? candidate : winner);
 }
 
 export function playCard(gameState: RoomGameState, userId: string, card: CardFace, timestamp: number) {

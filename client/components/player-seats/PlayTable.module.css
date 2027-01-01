@@ -164,7 +164,12 @@
   font-size: 1.18em;
   color: var(--river-foam);
 }
-.play { position: relative; width: calc(var(--card) * 1.25); aspect-ratio: 5 / 7; }
+.play {
+  position: relative;
+  width: calc(var(--card) * 1.25);
+  aspect-ratio: 5 / 7;
+  --stack-step: min(4cqw, calc(var(--card) * .42), 25px);
+}
 .play, .reference { grid-area: 1 / 1; }
 .spot {
   position: relative;
@@ -190,15 +195,12 @@
 .cards {
   position: absolute;
   inset: 0;
-  /* Scale the collected cards around the winning card, wherever it was played. */
-  transform-origin: calc(50% + var(--played-x)) calc(50% + var(--played-y));
-  --winner: translate(calc(var(--winner-x) - var(--played-x)), calc(var(--winner-y) - var(--played-y)));
+  --winner: translate(var(--winner-x), var(--winner-y));
   --avatar-offset: 0px, -7px;
   --score-offset: 0px, calc(var(--icon) / 2);
 }
-.play[data-complete=true] .cards {
-  /* Let the gathered cards settle before flying to the winner. */
-  animation: collect .55s .98s ease-in-out forwards;
+.middle[data-complete=true][data-reduced-motion=false] .cards {
+  animation: collect var(--collect-duration) var(--collect-delay) ease-in-out forwards;
 }
 @keyframes collect {
   0% { transform: translate(0, 0) translate(0, 0) scale(1); }
@@ -208,12 +210,12 @@
 .toss {
   position: absolute;
   inset: 0;
+  --stack-x: calc(var(--stack-offset) * var(--stack-step));
   transform: translate(var(--card-x), var(--card-y));
 }
-.toss[data-winning=true] { z-index: 1; }
-.toss[data-winning=true] img {
-  filter: drop-shadow(0 0 3px var(--river-sun));
-}
+.middle[data-complete=true] .toss { z-index: var(--stack-index); }
+.middle[data-complete=true][data-reduced-motion=true] .toss { transform: translateX(var(--stack-x)); }
+.middle[data-complete=true][data-reduced-motion=true] .reference { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .bounce { animation: spring 1.5s ease-in-out infinite; }
   @keyframes spring {
@@ -222,18 +224,22 @@
     31% { transform: translateY(-.2em) scale(.98, 1.04); }
     57% { transform: translateY(-.04em); }
   }
-  .toss[data-local=false] img { animation: deal .32s ease-out both; }
+  .toss[data-local=false] img { animation: deal var(--card-arrival) ease-out both; }
   @keyframes deal {
     from { transform: translate(calc(var(--seat-x) - var(--card-x)), calc(var(--seat-y) - var(--card-y) - var(--icon))) rotate(-18deg) scale(.6); }
     78% { transform: scale(1.08) rotate(3deg); }
   }
-  .play[data-complete=true] .toss { animation: gather .35s .55s cubic-bezier(.5,0,.2,1) forwards; }
-  @keyframes gather {
-    to { transform: translate(var(--played-x), var(--played-y)); }
+  .middle[data-complete=true][data-reduced-motion=false] .reference {
+    animation: hideReference .14s var(--stack-start) ease-out forwards;
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  .play[data-complete=true] .cards { animation-duration: 1ms; animation-delay: 0s; }
+  @keyframes hideReference { to { opacity: 0; } }
+  .middle[data-complete=true][data-reduced-motion=false] .toss {
+    animation: gather var(--stack-card-duration)
+      calc(var(--stack-start) + var(--stack-index) * var(--stack-stagger)) ease-in-out forwards;
+  }
+  @keyframes gather {
+    to { transform: translateX(var(--stack-x)); }
+  }
 }
 @container (width < 820px) {
   .seat, .middle { --icon: 34px; }
@@ -349,7 +355,6 @@
   .middle[data-betting=true] h2 { animation-delay: .69s; }
   .bet { animation: appear .24s .7s both; }
   .lead { animation: appear .22s .22s both; }
-  .play[data-complete=true] .toss[data-winning=true] { animation: gather .35s .55s forwards, hop .28s .24s; }
   @keyframes unfold {
     from { opacity: 0; scale: .72; }
     to { opacity: 1; scale: 1; }

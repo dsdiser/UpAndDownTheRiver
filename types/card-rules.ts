@@ -13,6 +13,12 @@ export function cardRank(card: CardFace) {
   return cardRanks.indexOf(card.split('_')[1] as CardRank);
 }
 
+export function trickCardStrength(card: CardFace, leadSuit: string, trumpSuit: string | null) {
+  const suit = cardSuit(card);
+  const priority = suit === trumpSuit ? 2 : suit === leadSuit ? 1 : 0;
+  return priority * (cardRanks.length + 1) + cardRank(card);
+}
+
 export function requiredSuit(hand: CardFace[], trick: PlayedCard[]) {
   if (!trick.length) return null;
   const lead = cardSuit(trick[0].card);

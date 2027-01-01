@@ -15,6 +15,7 @@ import {
   seatOrderAtom, trickResultAtom, trumpCardAtom, finishResultAtom, gameRoundAtom,
 } from '../../state/gameAtoms';
 import PlayTable from './PlayTable';
+import { reducedTrickHoldMs, trickCollectionFallbackMs } from './trick-animation';
 import styles from './PlayerSeats.module.css';
 
 function Offline({ until }: { until: number }) {
@@ -48,9 +49,9 @@ export default function PlayerSeats({ name, winners }: { winners: string[]; name
     // The score stays up briefly after animationend. Recover if the browser skips it.
     const landed = result === collected;
     const timer = window.setTimeout(() => {
-      if (landed || reduce) finish(result);
+      if (landed) finish(result);
       else setCollected(result);
-    }, reduce ? 140 : landed ? 270 : 1750);
+    }, landed ? 270 : reduce ? reducedTrickHoldMs : trickCollectionFallbackMs(result.cards.length));
     return () => window.clearTimeout(timer);
   }, [result, collected, reduce, finish]);
   const active = useAtomValue(activePlayerIdAtom);
@@ -67,7 +68,7 @@ export default function PlayerSeats({ name, winners }: { winners: string[]; name
   const seated = seats.includes(userId);
   const pending = Object.keys(deadlines).filter(id => seats.includes(id) && deadlines[id] > 0);
   const blocked = pending.some(id => betting ? bets[id] == null : active === id);
-  const highlighted = result?.winner ?? (!betting && !ended ? active : null);
+  const highlighted = result ? (collected === result ? result.winner : null) : (!betting && !ended ? active : null);
   const renderPlayer = (id: string) => {
     const member = members.find(m => m.id === id);
     const bet = (result?.bets ?? bets)[id] ?? '–';
@@ -98,7 +99,7 @@ export default function PlayerSeats({ name, winners }: { winners: string[]; name
       </div>}
       <PlayTable round={result?.round ?? round?.number ?? 0} champions={winners}
         seats={seats} sizes={result?.sizes ?? handSizes} userId={userId} trick={trick}
-        trump={trump} active={highlighted} winner={result?.winner}
+        trump={trump} active={highlighted} winner={result?.winner} reducedMotion={reduce}
         onCollected={() => setCollected(result)} renderPlayer={renderPlayer} name={name}
         betting={betting} canBet={betting && seated && !submitted}
         betControls={betting && seated && (
