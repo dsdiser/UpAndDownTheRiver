@@ -15,6 +15,7 @@ import {
   gameRoundAtom,
   trumpCardAtom,
   playerBetsAtom,
+  queuedBetAtom,
   currentUserBetAtom,
   handSizeAtom,
   joiningNextRoundAtom, reconnectUntilAtom, seatOrderAtom, resultsQueueAtom, roundAnnouncementAtom,
@@ -42,6 +43,7 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
         set(gameRoundAtom, null);
         set(trumpCardAtom, null);
         set(playerBetsAtom, {});
+        set(queuedBetAtom, null);
         set(currentUserBetAtom, 0);
         set(handSizeAtom, 0);
       }
@@ -87,9 +89,10 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
       set(roundHistoryAtom, syncMessage.roundHistory);
       set(trumpCardAtom, syncMessage.trumpCard);
       set(handSizeAtom, syncMessage.handSize);
+      set(queuedBetAtom, syncMessage.queuedBet ?? null);
       if (syncMessage.playerBets) {
         set(playerBetsAtom, syncMessage.playerBets);
-        set(currentUserBetAtom, syncMessage.playerBets[userId ?? ''] ?? 0);
+        set(currentUserBetAtom, syncMessage.queuedBet ?? syncMessage.playerBets[userId ?? ''] ?? 0);
       }
       set(playerHandAtom, (prev) => applyHandMessage(prev, userId, syncMessage));
       break;
@@ -121,11 +124,24 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
       set(roundTricksWonAtom, resolvedMessage.roundTricksWon);
       set(activePlayerIdAtom, resolvedMessage.activePlayerId);
       break;
+    case MessageType.BetQueued:
+      if (parsedMessage.userId === userId && get(gameStateAtom) === GameState.Betting) {
+        set(queuedBetAtom, parsedMessage.bet);
+        set(currentUserBetAtom, parsedMessage.bet);
+      }
+      break;
     case MessageType.BetPlaced:
       const betMessage = parsedMessage;
       set(playerBetsAtom, previous => betMessage.playerBets ?? {
         ...previous, [betMessage.userId]: betMessage.bet,
       });
+      if (betMessage.activePlayerId !== undefined) {
+        set(activePlayerIdAtom, betMessage.activePlayerId);
+      }
+      if (betMessage.userId === userId) {
+        set(queuedBetAtom, null);
+        set(currentUserBetAtom, betMessage.bet);
+      }
       // If all bets are placed, transition to playing phase
       if (betMessage.allBetsPlaced) {
         set(gameStateAtom, GameState.PlayingTricks);

@@ -1,9 +1,10 @@
 import { MessageType } from '../../types/messages';
+import { GameState } from '../../client/types/gameState';
 import type {
   PlayedCard, JoinMessage, CardPlayRequestMessage, GameStateSyncMessage,
   CardPlayedMessage, TrickResolvedMessage, GameStartMessage, BetPlacedMessage,
 } from '../../types/messages';
-import type { RoomGameState } from '../game/state';
+import { remainingBettingOrder, type RoomGameState } from '../game/state';
 
 type AnyRecord = Record<string, unknown>;
 
@@ -80,7 +81,9 @@ export function buildGameStateSyncMessage(
     roundDirection: gameState.roundDirection,
     maxHandSize: gameState.maxHandSize,
     trumpCard: gameState.trumpCard,
-    activePlayerId: gameState.activePlayerId,
+    activePlayerId: gameState.phase === GameState.Betting
+      ? remainingBettingOrder(gameState)[0] ?? null
+      : gameState.activePlayerId,
     roundStartingPlayerId: gameState.roundStartingPlayerId ?? gameState.turnOrder[0] ?? null,
     roundTricksWon: gameState.roundTricksWon ?? Object.fromEntries(gameState.turnOrder.map((id) => [id, 0])),
     roundHistory: gameState.roundHistory ?? [],
@@ -93,6 +96,7 @@ export function buildGameStateSyncMessage(
     ),
     scores: gameState.scores,
     playerBets: gameState.playerBets,
+    queuedBet: gameState.phase === GameState.Betting ? gameState.queuedBets?.[recipientUserId] : undefined,
     playerHand: gameState.playerHands[recipientUserId] ?? [],
   };
 }
@@ -140,7 +144,8 @@ export function buildBetPlacedMessage(
   userId: string,
   bet: number,
   playerBets: Record<string, number | null>,
-  allBetsPlaced?: boolean
+  allBetsPlaced: boolean,
+  activePlayerId: string | null
 ): BetPlacedMessage {
   return {
     type: MessageType.BetPlaced,
@@ -151,5 +156,6 @@ export function buildBetPlacedMessage(
     bet,
     playerBets,
     allBetsPlaced,
+    activePlayerId,
   };
 }

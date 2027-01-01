@@ -28,8 +28,16 @@ export type RoomGameState = {
   roundHistory: RoundScoreRecord[];
   scores: Record<string, number>;
   playerBets: Record<string, number | null>;
+  queuedBets?: Record<string, number>;
   lastUpdated: number;
 };
+
+export function remainingBettingOrder(game: RoomGameState): string[] {
+  const { turnOrder, roundStartingPlayerId, playerBets } = game;
+  const start = Math.max(0, turnOrder.indexOf(roundStartingPlayerId ?? ''));
+  return [...turnOrder.slice(start), ...turnOrder.slice(0, start)]
+    .filter(id => playerBets[id] == null);
+}
 
 export function buildInitialGameState(
   members: Array<{ id: string; avatar?: string }>,
@@ -199,6 +207,7 @@ export function dealCardsForRound(
     roundTricksWon: newRoundTricksWon,
     scores: newScores,
     playerBets: newPlayerBets,
+    queuedBets: undefined,
     lastUpdated: Date.now(),
   };
 }

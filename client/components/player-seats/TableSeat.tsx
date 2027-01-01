@@ -6,7 +6,6 @@ import styles from './PlayTable.module.css';
 export type SeatBadge = {
   avatar?: string;
   offlineUntil?: number;
-  showScore: boolean;
   wins: number;
   bet: number | '–';
   scored: boolean;
@@ -23,6 +22,7 @@ type TableSeatProps = SeatBadge & {
   cardCount: number;
   champion: boolean;
   active: boolean;
+  betting: boolean;
   winner: boolean;
 };
 
@@ -57,20 +57,24 @@ const Backs = memo(function Backs({ count, x, y }: { count: number; x: number; y
 });
 
 export default memo(function TableSeat({
-  id, label, local, x, y, round, cardCount, champion, active, winner,
-  avatar, offlineUntil, showScore, wins, bet, scored, scoreDelay,
+  id, label, local, x, y, round, cardCount, champion, active, betting, winner,
+  avatar, offlineUntil, wins, bet, scored, scoreDelay,
 }: TableSeatProps) {
+  const showBet = betting && bet !== '–';
   return (
     <div className={styles.seat} style={{ left: `${50 + x}%`, top: `${50 + y}%` }}
-      role="group" aria-label={label} data-champion={champion} data-active={active} data-winner={winner}>
+      role="group" aria-label={betting && active ? `${label}, betting turn` : label}
+      data-champion={champion} data-active={active} data-winner={winner}>
       {!local && <Backs key={round} x={x} y={y} count={cardCount} />}
       <div className={styles.badge}>
         <motion.div layoutId={`seat-${id}`} transition={{ layout: { duration: .5, ease: [.22, 1, .36, 1] } }}>
           <SeatAvatar userId={id} avatar={avatar} />
         </motion.div>
         <AnimatePresence>
-          {offlineUntil != null ? <Offline key="offline" until={offlineUntil} /> :
-            showScore && <motion.span key="score" exit={{ opacity: 0, scale: .5 }}
+          {showBet ? <motion.span key="bet" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+            Bet: {bet}
+          </motion.span> : offlineUntil != null ? <Offline key="offline" until={offlineUntil} /> :
+            !betting && <motion.span key="score" exit={{ opacity: 0, scale: .5 }}
               layoutId={local ? 'prediction' : undefined}
               data-scored={scored}
               initial={{ opacity: 0 }} animate={{ opacity: 1 }}

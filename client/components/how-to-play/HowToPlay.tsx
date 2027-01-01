@@ -25,6 +25,7 @@ export default function HowToPlay({ onClose }: { onClose: () => void }) {
         <section>
           <h3>Betting Phase</h3>
           <p>In the betting phase, players are dealt cards and the trump suit is revealed. Players bet on the number of tricks they’re going to win with the cards dealt to them.</p>
+          <p>Bets are revealed around the table, beginning with the player who leads the first trick. You can lock in a bet early, and it stays private until your turn.</p>
         </section>
         <section className={styles.example}>
           <h3>Try a one-card round</h3>

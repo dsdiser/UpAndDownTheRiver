@@ -21,7 +21,7 @@ type Props = {
   reducedMotion: boolean;
   onCollected: () => void;
   betting: boolean;
-  canBet: boolean;
+  canSubmitBet: boolean;
   betControls?: ReactNode;
   seatBadge: (id: string, index: number) => SeatBadge;
   name: (id: string) => string;
@@ -65,7 +65,7 @@ function CardFace({ face, fromHand }: { face: string; fromHand?: boolean }) {
 const StaticCardFace = memo(CardFace);
 
 export default function PlayTable({ round, champions, seats, userId, sizes, trick, trump, active, winner,
-  reducedMotion, onCollected, betting, canBet, betControls, seatBadge, name }: Props) {
+  reducedMotion, onCollected, betting, canSubmitBet, betControls, seatBadge, name }: Props) {
   const playRef = useRef<HTMLDivElement>(null);
   const [playArea, setPlayArea] = useState<PlayArea | null>(null);
   const handleFeltResize = useCallback((felt: FeltBounds | null) => {
@@ -79,6 +79,7 @@ export default function PlayTable({ round, champions, seats, userId, sizes, tric
   const trumpSuit = trump ? cardSuit(trump) : null;
   const strength = ({ card }: PlayedCard) => trickCardStrength(card, leadSuit, trumpSuit);
   const displayedTrick = winner ? [...trick].sort((a, b) => strength(a) - strength(b)) : trick;
+  const showTurn = active === userId && (betting ? canSubmitBet : !winner);
   return (
     <div className={styles.stage}>
       <div className={styles.oval}>
@@ -88,15 +89,14 @@ export default function PlayTable({ round, champions, seats, userId, sizes, tric
           return (
             <TableSeat key={id} id={id} label={name(id)} local={id === userId} x={x} y={y}
               round={round} cardCount={id === userId ? 0 : sizes[id] ?? 0} champion={champions.includes(id)}
-              active={id === active} winner={id === winner && id === active} {...seatBadge(id, index)} />
+              active={id === active} betting={betting} winner={id === winner && id === active} {...seatBadge(id, index)} />
           );
         })}
         <div className={styles.middle} data-betting={betting} data-complete={!!winner} data-reduced-motion={reducedMotion} style={{
           ...trickAnimationTiming, '--collect-delay': `${trickCollectionDelayMs(trick.length)}ms`,
         } as CSSProperties}>
-          <h2 key={canBet ? "bet" : active ?? "idle"} aria-live="polite">
-            {(canBet || (!betting && !winner && active === userId)) &&
-              <>{canBet ? 'Place your bet' : 'Your turn'}<span className={styles.bounce}>!</span></>}
+          <h2 key={betting ? 'bet' : active ?? 'idle'} aria-live="polite">
+            {showTurn && <>{betting ? 'Your turn to bet' : 'Your turn'}<span className={styles.bounce}>!</span></>}
           </h2>
           <div className={styles.reference}>
             <motion.div layout className={styles.spot} transition={{ layout: { duration: .38, ease: "easeInOut" } }}>

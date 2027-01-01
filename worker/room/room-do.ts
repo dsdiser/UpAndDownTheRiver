@@ -1,9 +1,9 @@
 import type { DurableObjectClass, DurableObjectState, WebSocket } from '@cloudflare/workers-types';
 import { MessageType } from '../../types/messages';
 import { MAX_PLAYERS, ROOM_FULL_CLOSE_CODE, roundCountBounds } from '../../types/game-limits';
-import type { GameStartMessage, BetPlacedMessage, CardPlayRequestMessage, CardPlayedMessage, TrickResolvedMessage } from '../../types/messages';
+import type { GameStartMessage, BetPlacedMessage, BetQueuedMessage, CardPlayRequestMessage, CardPlayedMessage, TrickResolvedMessage } from '../../types/messages';
 import { GameState } from '../../client/types/gameState';
-import { buildInitialGameState, dealCardsForRound, isRoundComplete, type RoomGameState } from '../game/state';
+import { buildInitialGameState, dealCardsForRound, isRoundComplete, remainingBettingOrder, type RoomGameState } from '../game/state';
 import { isLegalCardPlay, playCard } from '../game/tricks';
 import { applyRoundScore } from '../game/scoring';
 import { RoomConnections } from './connections';
@@ -117,17 +117,6 @@ export class RoomDO implements DurableObjectClass {
     const absent = (id: string) => deadlines[id] <= now && !this.connections.hasMember(roomId, id);
     const events: MoveEvent[] = [];
 
-    const bet = (id: string, value: number) => {
-      if (game.phase !== GameState.Betting || !game.turnOrder.includes(id) ||
-          game.playerBets[id] != null || !Number.isInteger(value) || value < 0 || value > game.handSize) return;
-      game.playerBets[id] = value;
-      const complete = game.turnOrder.every(player => Number.isInteger(game.playerBets[player]));
-      if (complete) {
-        game.phase = GameState.PlayingTricks;
-        game.activePlayerId = game.roundStartingPlayerId;
-      }
-      events.push(buildBetPlacedMessage(roomId, id, value, { ...game.playerBets }, complete));
-    };
     const play = (id: string, card: string) => {
       if (game.phase !== GameState.PlayingTricks) return false;
       const result = playCard(game, id, card, Date.now());
@@ -140,11 +129,28 @@ export class RoomDO implements DurableObjectClass {
       return true;
     };
 
-    if (action?.type === MessageType.BetPlaced) bet(action.userId, action.bet);
+    let acceptedBet: BetPlacedMessage | undefined;
     if (action?.type === MessageType.CardPlayRequest) play(action.userId, action.card);
     if (game.phase === GameState.Betting) {
-      for (const id of game.turnOrder) {
-        if (absent(id)) bet(id, 0);
+      const order = remainingBettingOrder(game);
+      if (action?.type === MessageType.BetPlaced && order.includes(action.userId) &&
+          game.queuedBets?.[action.userId] == null &&
+          Number.isInteger(action.bet) && action.bet >= 0 && action.bet <= game.handSize) {
+        (game.queuedBets ??= {})[action.userId] = action.bet;
+        acceptedBet = action;
+      }
+      for (const [index, id] of order.entries()) {
+        const value = game.queuedBets?.[id] ?? (absent(id) ? 0 : undefined);
+        if (value === undefined) break;
+        if (game.queuedBets) delete game.queuedBets[id];
+        game.playerBets[id] = value;
+        const next = order[index + 1];
+        if (next === undefined) {
+          game.phase = GameState.PlayingTricks;
+          game.queuedBets = undefined;
+        }
+        game.activePlayerId = next ?? game.roundStartingPlayerId;
+        events.push(buildBetPlacedMessage(roomId, id, value, { ...game.playerBets }, next === undefined, game.activePlayerId));
       }
     }
     while (game.phase === GameState.PlayingTricks && game.activePlayerId && absent(game.activePlayerId)) {
@@ -153,7 +159,7 @@ export class RoomDO implements DurableObjectClass {
       const card = hand.find(c => isLegalCardPlay(hand, game.currentTrick, c));
       if (!card || !play(id, card)) break;
     }
-    if (!events.length) return;
+    if (!events.length && !acceptedBet) return;
     const roundComplete = isRoundComplete(game);
     let nextState = game;
     if (roundComplete) {
@@ -174,6 +180,11 @@ export class RoomDO implements DurableObjectClass {
     if (roundComplete) {
       this.syncRoomGameState(roomId, nextState);
       await this.updateReconnects(roomId);
+    }
+    if (acceptedBet && game.queuedBets?.[acceptedBet.userId] != null) {
+      const { userId, id, bet } = acceptedBet;
+      const receipt: BetQueuedMessage = { type: MessageType.BetQueued, roomId, userId, id, bet };
+      return receipt;
     }
   }
 
@@ -298,7 +309,8 @@ export class RoomDO implements DurableObjectClass {
           id: msg.id, roundNumber: game.roundNumber, join: msg.join,
         }));
       } else if (isBetPlacedMessage(msg) || isCardPlayRequestMessage(msg)) {
-        await this.advanceRoom(msg.roomId, msg);
+        const receipt = await this.advanceRoom(msg.roomId, msg);
+        if (receipt) ws.send(JSON.stringify(receipt));
       } else if (msg.type === MessageType.EndStalledGame) {
         await this.endStalledGame(msg.roomId, msg.userId);
       }
@@ -336,6 +348,7 @@ export class RoomDO implements DurableObjectClass {
 
     game.phase = GameState.GameEnded;
     game.activePlayerId = null;
+    game.queuedBets = undefined;
     await this.games.saveRoomGameState(roomId, game);
     this.syncRoomGameState(roomId, game);
     await this.updateReconnects(roomId);

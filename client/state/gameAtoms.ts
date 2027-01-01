@@ -12,6 +12,7 @@ export const roundHistoryAtom = atom<RoundScoreRecord[]>([]);
 export const gameRoundAtom = atom<{ number: number; count?: number } | null>(null);
 export const trumpCardAtom = atom<CardFace | null>(null);
 export const playerBetsAtom = atom<Record<string, number | null>>({});
+export const queuedBetAtom = atom<number | null>(null);
 export const currentUserBetAtom = atom<number | null>(0);
 export const handSizeAtom = atom<number>(0);
 

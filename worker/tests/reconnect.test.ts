@@ -237,6 +237,60 @@ it('covers an offline seat after hibernation and omits it on the next deal', asy
   }
 });
 
+it('keeps early bets private through reconnect and reveals them in the rotated turn order', async () => {
+  const first = new Socket();
+  const second = new Socket();
+  const third = new Socket();
+  const secret3 = '3'.repeat(64);
+  const user3 = await guestIdFromSecret(secret3);
+  const state = makeState([first, second, third]);
+  let room = new RoomDO(state as any, {});
+  await join(room, first, 'r1', user1);
+  await room.webSocketMessage(second as any, JSON.stringify({
+    type: 'join', roomId: 'r1', userId: user2, id: 'join', credential: { kind: 'guest', secret: secret2 },
+  }));
+  await join(room, third, 'r1', user3, secret3);
+  const game = buildInitialGameState([{ id: user1 }, { id: user2 }, { id: user3 }]);
+  game.roundStartingPlayerId = user2;
+  game.activePlayerId = user2;
+  await room.games.saveRoomGameState('r1', game);
+
+  const sendBet = (socket: Socket, userId: string, bet: number) =>
+    room.webSocketMessage(socket as any, JSON.stringify({
+      type: 'bet:placed', roomId: 'r1', userId, id: 'bet', bet,
+    }));
+  const secondMessageCount = second.sent.length;
+  await sendBet(first, user1, 0);
+  await sendBet(third, user3, 1);
+  await sendBet(third, user3, 0);
+  expect(first.sent.at(-1)).toMatchObject({ type: 'bet:queued', userId: user1, bet: 0 });
+  expect(third.sent.at(-1)).toMatchObject({ type: 'bet:queued', userId: user3, bet: 1 });
+  expect(second.sent).toHaveLength(secondMessageCount);
+
+  room = new RoomDO(state as any, {});
+  const returning = new Socket();
+  await join(room, returning, 'r1', user1);
+  const sync = returning.sent.find(message => message.type === 'game:state:sync');
+  expect(sync).toMatchObject({
+    queuedBet: 0, activePlayerId: user2, playerBets: { [user1]: null, [user2]: null, [user3]: null },
+  });
+  expect(sync).not.toHaveProperty('queuedBets');
+  await room.removeSocketFromAllRooms(third as any);
+  await sendBet(second, user2, 0);
+
+  const revealed = second.sent.filter(message => message.type === 'bet:placed');
+  expect(revealed.map(message => [message.userId, message.bet, message.activePlayerId])).toEqual([
+    [user2, 0, user3], [user3, 1, user1], [user1, 0, user2],
+  ]);
+  expect(revealed[0].playerBets).toEqual({ [user1]: null, [user2]: 0, [user3]: null });
+  expect(returning.sent.filter(message => message.type === 'bet:placed')
+    .map(message => [message.userId, message.bet])).toEqual([[user2, 0], [user3, 1], [user1, 0]]);
+  expect(revealed.at(-1).allBetsPlaced).toBe(true);
+  expect(await room.games.getRoomGameState('r1')).toMatchObject({
+    phase: GameState.PlayingTricks, activePlayerId: user2, queuedBets: undefined,
+  });
+});
+
 it('bounds storage calls for a full eight-player game and room cleanup', async () => {
   const state = makeState();
   const get = vi.spyOn(state.storage, 'get');
@@ -261,7 +315,7 @@ it('bounds storage calls for a full eight-player game and room cleanup', async (
   for (let move = 0; move < 112; move++) {
     const game = (await room.games.getRoomGameState('cost'))!;
     if (game.phase === GameState.Betting) {
-      await send(game.turnOrder.find(id => game.playerBets[id] == null)!, 'bet:placed', { bet: 0 });
+      await send(game.activePlayerId!, 'bet:placed', { bet: 0 });
     } else {
       const id = game.activePlayerId!;
       const hand = game.playerHands[id];

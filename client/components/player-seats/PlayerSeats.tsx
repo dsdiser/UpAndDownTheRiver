@@ -9,7 +9,7 @@ import { roomMembersAtom, userAtom } from '../../state/userAtoms';
 import { gameStateAtom } from '../../state/gameStateAtom';
 import {
   activePlayerIdAtom, currentTrickAtom, currentUserBetAtom, handSizeAtom,
-  playerBetsAtom, playerHandSizesAtom, reconnectUntilAtom, roundTricksWonAtom,
+  playerBetsAtom, playerHandSizesAtom, queuedBetAtom, reconnectUntilAtom, roundTricksWonAtom,
   seatOrderAtom, trickResultAtom, trumpCardAtom, finishResultAtom, gameRoundAtom,
 } from '../../state/gameAtoms';
 import PlayTable from './PlayTable';
@@ -22,6 +22,7 @@ export default function PlayerSeats({ name, winners }: { winners: string[]; name
   const userId = useAtomValue(userAtom)!.id;
   const handSizes = useAtomValue(playerHandSizesAtom);
   const bets = useAtomValue(playerBetsAtom);
+  const queuedBet = useAtomValue(queuedBetAtom);
   const won = useAtomValue(roundTricksWonAtom);
   const phase = useAtomValue(gameStateAtom);
   const [bet, setBet] = useAtom(currentUserBetAtom);
@@ -52,11 +53,11 @@ export default function PlayerSeats({ name, winners }: { winners: string[]; name
   const trump = result ? result.trump : trumpCard;
   const betting = !result && phase === GameState.Betting;
   const ended = !result && phase === GameState.GameEnded;
-  const submitted = bets[userId] != null;
+  const submitted = queuedBet != null || bets[userId] != null;
   const seated = seats.includes(userId);
   const pending = Object.keys(deadlines).filter(id => seats.includes(id) && deadlines[id] > 0);
   const blocked = pending.some(id => betting ? bets[id] == null : active === id);
-  const highlighted = result ? (collected === result ? result.winner : null) : (!betting && !ended ? active : null);
+  const highlighted = result ? (collected === result ? result.winner : null) : ended ? null : active;
   const seatBadge = (id: string, index: number): SeatBadge => {
     const member = members.find(m => m.id === id);
     const bet = (result?.bets ?? bets)[id] ?? '–';
@@ -66,7 +67,6 @@ export default function PlayerSeats({ name, winners }: { winners: string[]; name
     return {
       avatar: member?.avatar,
       offlineUntil: member ? undefined : deadlines[id],
-      showScore: !betting,
       wins,
       bet,
       scored: !!result && collected === result && id === result.winner,
@@ -84,7 +84,7 @@ export default function PlayerSeats({ name, winners }: { winners: string[]; name
         seats={seats} sizes={result?.sizes ?? handSizes} userId={userId} trick={trick}
         trump={trump} active={highlighted} winner={result?.winner} reducedMotion={reduce}
         onCollected={() => setCollected(result)} seatBadge={seatBadge} name={name}
-        betting={betting} canBet={betting && seated && !submitted}
+        betting={betting} canSubmitBet={seated && !submitted}
         betControls={betting && seated && (
           <NumberStepper id="bet-input" label="predicted tricks" disabled={submitted}
             min={0} max={handSize} value={bet} onChange={setBet}

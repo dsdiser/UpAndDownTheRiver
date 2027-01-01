@@ -6,6 +6,7 @@ export enum MessageType {
   ReturnToLobby = 'lobby:return',
   GameStateSync = 'game:state:sync',
   BetPlaced = 'bet:placed',
+  BetQueued = 'bet:queued',
   BettingComplete = 'betting:complete',
   CardPlayRequest = 'card:play:request',
   CardPlayed = 'card:played',
@@ -108,6 +109,8 @@ export interface GameStateSyncMessage extends BaseMessage {
   roundTricksWon: Record<string, number>;
   roundHistory: RoundScoreRecord[];
   playerBets?: Record<string, number | null>;
+  /** Only the recipient's unrevealed bet. */
+  queuedBet?: number;
   /** Only the recipient's hand; never include other players' cards in room broadcasts. */
   playerHand: CardFace[];
 }
@@ -117,6 +120,12 @@ export interface BetPlacedMessage extends BaseMessage {
   bet: number;
   playerBets?: Record<string, number | null>;
   allBetsPlaced?: boolean;
+  activePlayerId?: string | null;
+}
+
+export interface BetQueuedMessage extends BaseMessage {
+  type: MessageType.BetQueued;
+  bet: number;
 }
 
 export interface BettingCompleteMessage extends BaseMessage {
@@ -166,6 +175,7 @@ export type IncomingMessage =
   | GameStartMessage
   | GameStateSyncMessage
   | BetPlacedMessage
+  | BetQueuedMessage
   | BettingCompleteMessage
   | CardPlayRequestMessage
   | CardPlayedMessage

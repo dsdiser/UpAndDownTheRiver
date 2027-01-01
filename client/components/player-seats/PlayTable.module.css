@@ -54,6 +54,7 @@
   background: var(--river-depth);
 }
 .badge img { clip-path: var(--steps); border-radius: 0; }
+.seat[data-active=true] .badge > div,
 .seat[data-active=true] .badge > div > div { background: var(--accent); }
 .badge span, .badge strong {
   margin-top: -5px;
@@ -351,7 +352,7 @@
     transition: transform .23s ease-out;
     animation: dealBack .32s var(--delay) ease-out both;
   }
-  .badge, .badge > div > div, .badge span {
+  .badge, .badge > div, .badge > div > div, .badge span {
     transition: color .2s, background-color .2s, box-shadow .2s;
   }
   .seat[data-active=true]:not([data-winner=true]) .badge,
