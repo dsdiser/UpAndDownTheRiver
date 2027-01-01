@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Geometry, Mesh, Program, Renderer, type OGLRenderingContext } from 'ogl';
+import { Geometry, Mesh, Program, Renderer, Texture, type OGLRenderingContext } from 'ogl';
 import { useAtomValue } from 'jotai';
 import { reducedMotionAtom } from '../../state/motion';
 import { gameStateAtom } from '../../state/gameStateAtom';
@@ -66,6 +66,7 @@ const fragment = /* glsl */ `
   uniform vec3 riverCrest;
   uniform vec3 riverRipple;
   uniform vec3 riverSpray;
+  uniform sampler2D foamTexture;
   uniform float time;
   varying vec2 surface;
   varying vec3 swell;
@@ -104,18 +105,56 @@ const fragment = /* glsl */ `
     float crest = smoothstep(0.043, 0.13, swell.x + textureHeight * 0.26);
     // Away from the crests, foam is zero and the spray noise can't affect the color.
     if (crest > 0.0) {
+      // Start the scrolling highlights on the crown and taper them down the slopes.
+      vec2 foamUV = flow * vec2(0.9, 1.25) + vec2(-0.3, 0.56) * time;
+      float clump = texture2D(foamTexture, foamUV).r;
+      float crown = smoothstep(0.068, 0.115, swell.x)
+                  * (1.0 - smoothstep(0.14, 0.48, abs(swell.z)));
+      float scrollingFoam = (clump - 0.5) * crown;
       float spray = noise(flow * vec2(245.0, 420.0) - time);
       float ridge = swell.z + textureHeight * 1.4;
       float line = 1.0 - smoothstep(0.018, 0.095, abs(ridge));
       float bubbles = 0.48 * fleck + 0.32 * spray + 0.20 * ripple;
       float froth = smoothstep(0.57, 0.71, bubbles + crest * 0.13 - abs(ridge) * 0.38);
       float foam = crest * max(froth, line * (0.35 + bubbles));
+      foam *= 1.0 + 0.44 * scrollingFoam;
       water = mix(water, riverRipple, foam);
-      water = mix(water, riverSpray, foam * smoothstep(0.45, 0.7, bubbles));
+      float sprayHighlight = smoothstep(0.45, 0.7, bubbles + 0.20 * scrollingFoam);
+      water = mix(water, riverSpray, foam * sprayHighlight);
     }
     gl_FragColor = vec4(water, 1.0);
   }
 `;
+
+function createFoamTexture(gl: OGLRenderingContext) {
+  const size = 64;
+  const cells = 8;
+  const cellSize = size / cells;
+  let seed = 31;
+  const lattice = Float32Array.from({ length: cells * cells }, () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  });
+  const image = new Uint8Array(size * size * 4);
+  // Wrap the lattice at both edges so the texture repeats without a seam.
+  for (let y = 0; y < size; y++) {
+    const top = Math.floor(y / cellSize);
+    const bottom = (top + 1) % cells;
+    const fy = smoothStep((y % cellSize) / cellSize);
+    for (let x = 0; x < size; x++) {
+      const left = Math.floor(x / cellSize);
+      const right = (left + 1) % cells;
+      const fx = smoothStep((x % cellSize) / cellSize);
+      const a = lattice[top * cells + left] * (1 - fx) + lattice[top * cells + right] * fx;
+      const b = lattice[bottom * cells + left] * (1 - fx) + lattice[bottom * cells + right] * fx;
+      image[(y * size + x) * 4] = Math.round(255 * (a * (1 - fy) + b * fy));
+    }
+  }
+  return new Texture(gl, {
+    image, width: size, height: size,
+    wrapS: gl.REPEAT, wrapT: gl.REPEAT, generateMipmaps: false, flipY: false,
+  });
+}
 
 function createRiverGeometry(gl: OGLRenderingContext) {
   const columns = 215;
@@ -191,8 +230,9 @@ export default function RiverSurface() {
     const renderer = new Renderer({ canvas, dpr: Math.min(window.devicePixelRatio, 1.5) });
     const gl = renderer.gl;
     const geometry = createRiverGeometry(gl);
+    const foamTexture = createFoamTexture(gl);
     const uniforms = {
-      ...waterColors(container), time: { value: 0 }, aspect: { value: 1 },
+      ...waterColors(container), foamTexture: { value: foamTexture }, time: { value: 0 }, aspect: { value: 1 },
     };
     const program = new Program(gl, { vertex, fragment, uniforms, cullFace: false });
     const mesh = new Mesh(gl, { geometry, program });
@@ -235,6 +275,7 @@ export default function RiverSurface() {
       reducedMotion.removeEventListener('change', restart);
       geometry.remove();
       program.remove();
+      gl.deleteTexture(foamTexture.texture);
       canvas.remove();
     };
   }, []);
