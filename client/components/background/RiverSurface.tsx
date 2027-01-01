@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Geometry, Mesh, Program, Renderer, Texture, type OGLRenderingContext } from 'ogl';
-import { useAtomValue } from 'jotai';
+import { useAtomValue, useStore } from 'jotai';
 import { reducedMotionAtom } from '../../state/motion';
 import { gameStateAtom } from '../../state/gameStateAtom';
 import { trickResultAtom } from '../../state/gameAtoms';
@@ -214,12 +214,12 @@ export default function RiverSurface() {
   const ref = useRef<HTMLDivElement>(null);
   const phase = useAtomValue(gameStateAtom);
   const result = useAtomValue(trickResultAtom);
-  const reduce = useAtomValue(reducedMotionAtom);
-  const mode = useRef({ playing: false, reduce });
+  const store = useStore();
+  const playing = useRef(false);
   useEffect(() => {
     // Finish collecting the last trick before the river settles for betting.
-    mode.current = { playing: !reduce && (!!result || phase === GameState.PlayingTricks), reduce };
-  }, [phase, result, reduce]);
+    playing.current = !!result || phase === GameState.PlayingTricks;
+  }, [phase, result]);
 
   useEffect(() => {
     const container = ref.current;
@@ -239,6 +239,7 @@ export default function RiverSurface() {
     container.appendChild(canvas);
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let paused = false;
     let frame = 0;
     let previous = 0;
     let flowProgress = 0;
@@ -246,18 +247,18 @@ export default function RiverSurface() {
       const now = performance.now();
       const elapsed = previous ? (now - previous) * 0.001 : 0;
       const dt = Math.min(elapsed, 0.1);
-      const { playing, reduce } = mode.current;
       const step = elapsed / transitionSeconds;
-      flowProgress = playing ? Math.min(1, flowProgress + step) : Math.max(0, flowProgress - step);
-      const speed = reduce ? calmSpeed : calmSpeed + (playingSpeed - calmSpeed) * smoothStep(flowProgress);
+      flowProgress = playing.current ? Math.min(1, flowProgress + step) : Math.max(0, flowProgress - step);
+      const speed = calmSpeed + (playingSpeed - calmSpeed) * smoothStep(flowProgress);
       uniforms.time.value += dt * speed;
       previous = now;
       renderer.render({ scene: mesh });
-      if (!reducedMotion.matches) frame = requestAnimationFrame(draw);
+      if (!paused) frame = requestAnimationFrame(draw);
     };
     const restart = () => {
       cancelAnimationFrame(frame);
       previous = 0;
+      paused = reducedMotion.matches || store.get(reducedMotionAtom);
       if (document.hidden) return;
       const { clientWidth, clientHeight } = container;
       renderer.setSize(clientWidth, clientHeight);
@@ -268,8 +269,10 @@ export default function RiverSurface() {
     window.addEventListener('resize', restart);
     document.addEventListener('visibilitychange', restart);
     reducedMotion.addEventListener('change', restart);
+    const unsubscribe = store.sub(reducedMotionAtom, restart);
     return () => {
       cancelAnimationFrame(frame);
+      unsubscribe();
       window.removeEventListener('resize', restart);
       document.removeEventListener('visibilitychange', restart);
       reducedMotion.removeEventListener('change', restart);
@@ -278,7 +281,7 @@ export default function RiverSurface() {
       gl.deleteTexture(foamTexture.texture);
       canvas.remove();
     };
-  }, []);
+  }, [store]);
 
   return <div className={styles.background} ref={ref} aria-hidden="true" />;
 }
