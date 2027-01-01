@@ -1,5 +1,4 @@
 import { motion, AnimatePresence } from 'motion/react';
-import { Waves } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { PlayedCard } from '../../../types/messages';
 import PixelTable from './PixelTable';
@@ -44,9 +43,7 @@ function Backs({ count, x, y }: { count: number; x: number; y: number }) {
             '--dx': `${-x}cqw`, '--dy': `${-y}cqh`,
             '--delay': `${.3 + i * .045}s`,
             transform: `rotate(${(i - (count - 1) / 2) * spread}deg)`,
-          } as CSSProperties}>
-          <Waves aria-hidden="true" />
-        </div>
+          } as CSSProperties} />
       ))}
     </div>
   );

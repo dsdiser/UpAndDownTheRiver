@@ -78,7 +78,7 @@
   display: flex;
   justify-content: center;
 }
-.backs > div, .spot img, .play img {
+.spot img, .play img {
   display: block;
   object-fit: cover;
   image-rendering: pixelated;
@@ -93,17 +93,11 @@
   aspect-ratio: 5 / 7;
   width: auto;
   transform-origin: 50% 135%;
-  display: grid;
-  place-items: center;
   box-sizing: border-box;
-  color: var(--river-spray);
-  border: 2px solid var(--river-foam);
-  outline: 1px solid var(--river-depth);
-  background: repeating-linear-gradient(45deg, #ffffff0c 0 1px, transparent 1px 4px), var(--river-current);
-  box-shadow: inset 0 0 0 2px var(--river-channel), inset 0 0 0 3px var(--river-ripple), 1px 2px 5px #00132280;
-}
-.backs svg {
-  width: 60%; height: auto;
+  border: 1px solid var(--river-mist);
+  border-radius: 2px;
+  background: var(--river-channel);
+  box-shadow: 0 1px 0 var(--river-depth);
 }
 .middle {
   position: absolute;
