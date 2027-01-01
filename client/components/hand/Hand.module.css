@@ -1,9 +1,13 @@
 .handContainer {
+  box-sizing: border-box;
+  width: 100%;
   margin-top: auto;
   display: flex;
   justify-content: center;
   z-index: 50;
   padding-top: 14px;
+  padding-inline: max(16px, 3vw);
+  overflow-x: clip;
   --card-width: var(--hand-width, clamp(58px, min(16vw, 16vh), 150px));
 }
 
@@ -14,5 +18,5 @@
 }
 
 .handContainer > * + * {
-  margin-left: min(-5px, (93vw - var(--card-width)) / var(--gaps) - var(--card-width));
+  margin-left: min(-12px, (100% - var(--card-width)) / var(--gaps) - var(--card-width));
 }

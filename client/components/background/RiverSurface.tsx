@@ -7,9 +7,9 @@ import { trickResultAtom } from '../../state/gameAtoms';
 import { GameState } from '../../types/gameState';
 import styles from './Background.module.css';
 
-const waveSpeed = 0.36;
-const calmSpeed = 0.36;
-const transitionSeconds = 30;
+const calmSpeed = 0.13;
+const playingSpeed = 0.28;
+const transitionSeconds = 3;
 
 function smoothStep(t: number) {
   return t * t * (3 - 2 * t);
@@ -18,9 +18,6 @@ function smoothStep(t: number) {
 const vertex = /* glsl */ `
   attribute vec3 position;
   uniform float aspect;
-  uniform float whirl;
-  uniform float spin;
-  uniform float calm;
   uniform float time;
   varying vec2 surface;
   varying vec3 swell;
@@ -52,23 +49,12 @@ const vertex = /* glsl */ `
     return waves;
   }
 
-  mat2 rotation(float angle) {
-    float c = cos(angle), s = sin(angle);
-    return mat2(c, s, -s, c);
-  }
-
   void main() {
-    // Deform one continuous wave field. Each ring keeps its swells and foam
-    // as the faster inner current winds them around the table and releases them.
     float span = min(aspect, 1.0);
-    vec2 scale = mix(vec2(aspect, 2.65), vec2(1.85), whirl);
-    float twist = 2.2 * log(1.18 / (0.1 + length(position.xy)));
-    vec2 point = rotation(whirl * twist) * position.xy;
-    // Keep the accumulated rotation when unwinding, even across many turns.
-    surface = rotation(spin) * (point * scale / span);
-    swell = river(surface) * (1.0 - 0.20 * calm);
+    surface = position.xy * vec2(aspect, 2.65) / span;
+    swell = river(surface);
     float height = swell.x * (1.0 + 1.65 * swell.x);
-    gl_Position = vec4(position.x, position.y + height * span * (1.0 - 0.65 * whirl), position.y * 0.5, 1.0);
+    gl_Position = vec4(position.x, position.y + height * span, position.y * 0.5, 1.0);
   }
 `;
 
@@ -167,7 +153,6 @@ export default function RiverSurface() {
     const geometry = new Plane(gl, { width: 2, height: 2.6, widthSegments: 214, heightSegments: 280 });
     const uniforms = {
       ...waterColors(container), time: { value: 0 }, aspect: { value: 1 },
-      whirl: { value: 0 }, spin: { value: 0 }, calm: { value: 0 },
     };
     const program = new Program(gl, { vertex, fragment, uniforms, cullFace: false });
     const mesh = new Mesh(gl, { geometry, program });
@@ -176,24 +161,16 @@ export default function RiverSurface() {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let frame = 0;
     let previous = 0;
-    let swirlProgress = 0;
-    let calmProgress = mode.current.reduce ? 1 : 0;
+    let flowProgress = 0;
     const draw = () => {
       const now = performance.now();
       const elapsed = previous ? (now - previous) * 0.001 : 0;
       const dt = Math.min(elapsed, 0.1);
       const { playing, reduce } = mode.current;
-      const step = elapsed / (reduce ? 1.5 : transitionSeconds);
-      const { whirl, spin, calm, time } = uniforms;
-      const advance = (progress: number, active: boolean) =>
-        active ? Math.min(1, progress + step) : Math.max(0, progress - step);
-      swirlProgress = advance(swirlProgress, playing);
-      calmProgress = advance(calmProgress, !playing);
-      whirl.value = smoothStep(swirlProgress);
-      calm.value = smoothStep(calmProgress);
-      spin.value = (spin.value + dt * whirl.value * (reduce ? 0 : 0.16)) % (2 * Math.PI);
-      const speed = reduce ? calmSpeed : 1 - (1 - calmSpeed) * calm.value - 0.55 * whirl.value;
-      time.value += dt * waveSpeed * speed;
+      const step = elapsed / transitionSeconds;
+      flowProgress = playing ? Math.min(1, flowProgress + step) : Math.max(0, flowProgress - step);
+      const speed = reduce ? calmSpeed : calmSpeed + (playingSpeed - calmSpeed) * smoothStep(flowProgress);
+      uniforms.time.value += dt * speed;
       previous = now;
       renderer.render({ scene: mesh });
       if (!reducedMotion.matches) frame = requestAnimationFrame(draw);

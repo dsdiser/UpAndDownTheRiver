@@ -100,7 +100,8 @@ export const Hand: React.FC = () => {
 
       return {
         x: direction * offset,
-        y: 8 * effectStrength, // Slight vertical lift for nearby cards
+        // Leave room for the lower corner of each rotated card.
+        y: -15 * effectStrength,
         rotate: rotation,
       };
     },

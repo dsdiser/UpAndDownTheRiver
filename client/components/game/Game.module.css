@@ -59,6 +59,8 @@
 .gameScreen {
   --hand-width: clamp(52px, min(16vw, 13vh), 142px);
   display: grid;
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
   grid-template-columns: 100%;
   grid-template-rows: minmax(310px, 1fr) calc(1.4 * var(--hand-width) + 14px);
   justify-items: center;
