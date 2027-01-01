@@ -87,17 +87,13 @@
 .spot img {
   box-shadow: 0 2px 5px #00132288;
 }
-.backs > div {
+.backs > img {
   position: absolute;
   height: 100%;
-  aspect-ratio: 5 / 7;
   width: auto;
   transform-origin: 50% 135%;
-  box-sizing: border-box;
-  border: 1px solid var(--river-mist);
-  border-radius: 2px;
-  background: var(--river-channel);
-  box-shadow: 0 1px 0 var(--river-depth);
+  image-rendering: pixelated;
+  filter: var(--river-card-back-filter, none);
 }
 .middle {
   position: absolute;
@@ -328,7 +324,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .seat { transition: top .38s ease, left .38s ease; }
   .felt { animation: unfold .48s .08s cubic-bezier(.2,.9,.3,1.16) both; }
-  .backs > div {
+  .backs > img {
     transition: transform .23s ease-out;
     animation: dealBack .32s var(--delay) ease-out both;
   }

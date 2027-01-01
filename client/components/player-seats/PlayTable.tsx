@@ -34,11 +34,12 @@ function CardFace({ face, fromHand }: { face: string; fromHand?: boolean }) {
 }
 
 function Backs({ count, x, y }: { count: number; x: number; y: number }) {
-  const spread = Math.min(15, 58 / Math.max(count - 1, 1));
+  const spread = Math.min(12, 48 / Math.max(count - 1, 1));
   return (
     <div className={styles.backs} role="img" aria-label={`${count} cards remaining`}>
       {Array.from({ length: count }, (_, i) => (
-        <div key={i}
+        <img key={i}
+          src="/images/cards/card_back.png" alt="" draggable={false}
           style={{
             '--dx': `${-x}cqw`, '--dy': `${-y}cqh`,
             '--delay': `${.3 + i * .045}s`,
