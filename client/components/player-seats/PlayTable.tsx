@@ -1,9 +1,10 @@
 import { motion, AnimatePresence } from 'motion/react';
-import { useCallback, useRef, useState } from 'react';
+import { memo, useCallback, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { cardSuit, trickCardStrength } from '../../../types/card-rules';
 import type { PlayedCard } from '../../../types/messages';
 import PixelTable, { type FeltBounds } from './PixelTable';
+import TableSeat, { type SeatBadge } from './TableSeat';
 import { trickAnimationTiming, trickCardArrivalMs, trickCollectionDelayMs } from './trick-animation';
 import styles from './PlayTable.module.css';
 
@@ -22,7 +23,7 @@ type Props = {
   betting: boolean;
   canBet: boolean;
   betControls?: ReactNode;
-  renderPlayer: (id: string) => ReactNode;
+  seatBadge: (id: string, index: number) => SeatBadge;
   name: (id: string) => string;
 };
 
@@ -61,25 +62,10 @@ function CardFace({ face, fromHand }: { face: string; fromHand?: boolean }) {
   return <motion.img layoutId={fromHand ? `card-${face}` : undefined} transition={{ layout: { duration: trickCardArrivalMs / 1000, ease: "easeOut" } }} src={`/images/cards/card_${face}.png`} alt={`${rank.replace(/^0/, '')} of ${suit}`} />;
 }
 
-function Backs({ count, x, y }: { count: number; x: number; y: number }) {
-  const spread = Math.min(12, 48 / Math.max(count - 1, 1));
-  return (
-    <div className={styles.backs} role="img" aria-label={`${count} cards remaining`}>
-      {Array.from({ length: count }, (_, i) => (
-        <img key={i}
-          src="/images/cards/card_back.png" alt="" draggable={false}
-          style={{
-            '--dx': `${-x}cqw`, '--dy': `${-y}cqh`,
-            '--delay': `${.3 + i * .045}s`,
-            transform: `rotate(${(i - (count - 1) / 2) * spread}deg)`,
-          } as CSSProperties} />
-      ))}
-    </div>
-  );
-}
+const StaticCardFace = memo(CardFace);
 
 export default function PlayTable({ round, champions, seats, userId, sizes, trick, trump, active, winner,
-  reducedMotion, onCollected, betting, canBet, betControls, renderPlayer, name }: Props) {
+  reducedMotion, onCollected, betting, canBet, betControls, seatBadge, name }: Props) {
   const playRef = useRef<HTMLDivElement>(null);
   const [playArea, setPlayArea] = useState<PlayArea | null>(null);
   const handleFeltResize = useCallback((felt: FeltBounds | null) => {
@@ -97,15 +83,12 @@ export default function PlayTable({ round, champions, seats, userId, sizes, tric
     <div className={styles.stage}>
       <div className={styles.oval}>
         <PixelTable onFeltResize={handleFeltResize} />
-        {seats.map(id => {
-          const { x, y } = position(id);
+        {seats.map((id, index) => {
+          const { x, y } = seatPosition(index - start, seats.length);
           return (
-            <div className={styles.seat} key={id} style={{ left: `${50 + x}%`, top: `${50 + y}%` }}
-              role="group" aria-label={name(id)} data-champion={champions.includes(id)} data-active={id === active}
-              data-winner={id === winner && id === active}>
-              {id !== userId && <Backs key={round} x={x} y={y} count={sizes[id] ?? 0} />}
-              <div className={styles.badge}>{renderPlayer(id)}</div>
-            </div>
+            <TableSeat key={id} id={id} label={name(id)} local={id === userId} x={x} y={y}
+              round={round} cardCount={id === userId ? 0 : sizes[id] ?? 0} champion={champions.includes(id)}
+              active={id === active} winner={id === winner && id === active} {...seatBadge(id, index)} />
           );
         })}
         <div className={styles.middle} data-betting={betting} data-complete={!!winner} data-reduced-motion={reducedMotion} style={{
@@ -123,7 +106,7 @@ export default function PlayTable({ round, champions, seats, userId, sizes, tric
                   initial={{ rotateY: 90, scale: .65 }} animate={{ rotateY: 0, scale: 1 }}
                   transition={{ delay: .44, duration: .28 }}
                   exit={{ rotateY: -90, scale: .6, transition: { delay: 0, duration: .18 } }}>
-                  <CardFace face={trump} />
+                  <StaticCardFace face={trump} />
                 </motion.div>}
               </AnimatePresence>
             </motion.div>
@@ -153,7 +136,7 @@ export default function PlayTable({ round, champions, seats, userId, sizes, tric
                       '--stack-index': index, '--stack-offset': (trick.length - 1) / 2 - index,
                     } as CSSProperties}>
                     <div className={styles.landing}>
-                      <CardFace face={card} fromHand={owner === userId} />
+                      {owner === userId ? <CardFace face={card} fromHand /> : <StaticCardFace face={card} />}
                     </div>
                   </div>
                 );

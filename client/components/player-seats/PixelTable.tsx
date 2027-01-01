@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import styles from './PlayTable.module.css';
 
 export type FeltBounds = {
@@ -98,7 +98,7 @@ function drawTable(canvas: HTMLCanvasElement): FeltBounds | null {
   };
 }
 
-export default function PixelTable({ onFeltResize }: { onFeltResize: (felt: FeltBounds | null) => void }) {
+export default memo(function PixelTable({ onFeltResize }: { onFeltResize: (felt: FeltBounds | null) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current!;
@@ -107,4 +107,4 @@ export default function PixelTable({ onFeltResize }: { onFeltResize: (felt: Felt
     return () => observer.disconnect();
   }, [onFeltResize]);
   return <canvas ref={ref} className={styles.felt} aria-hidden="true" />;
-}
+});

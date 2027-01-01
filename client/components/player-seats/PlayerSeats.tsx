@@ -1,8 +1,6 @@
-import { AnimatePresence, motion } from 'motion/react';
 import { useGameReducedMotion } from '../../state/motion';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useContext, useEffect, useState } from 'react';
-import { Avatar } from '../avatar/Avatar';
 import NumberStepper from '../number-stepper/NumberStepper';
 import { GameState } from '../../types/gameState';
 import { MessageType } from '../../../types/messages';
@@ -15,19 +13,9 @@ import {
   seatOrderAtom, trickResultAtom, trumpCardAtom, finishResultAtom, gameRoundAtom,
 } from '../../state/gameAtoms';
 import PlayTable from './PlayTable';
+import type { SeatBadge } from './TableSeat';
 import { reducedTrickHoldMs, trickCollectionFallbackMs } from './trick-animation';
 import styles from './PlayerSeats.module.css';
-
-function Offline({ until }: { until: number }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!until) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [until]);
-  const seconds = Math.ceil((until - now) / 1000);
-  return <strong>{seconds > 0 ? `Offline · ${seconds}s` : 'Auto play'}</strong>;
-}
 
 export default function PlayerSeats({ name, winners }: { winners: string[]; name: (id: string) => string }) {
   const members = useAtomValue(roomMembersAtom);
@@ -69,26 +57,21 @@ export default function PlayerSeats({ name, winners }: { winners: string[]; name
   const pending = Object.keys(deadlines).filter(id => seats.includes(id) && deadlines[id] > 0);
   const blocked = pending.some(id => betting ? bets[id] == null : active === id);
   const highlighted = result ? (collected === result ? result.winner : null) : (!betting && !ended ? active : null);
-  const renderPlayer = (id: string) => {
+  const seatBadge = (id: string, index: number): SeatBadge => {
     const member = members.find(m => m.id === id);
     const bet = (result?.bets ?? bets)[id] ?? '–';
     // The server already counted the trick. Reveal it when the pile lands.
     const total = (result?.won ?? won)[id] ?? 0;
     const wins = result?.winner === id && result !== collected ? Math.max(0, total - 1) : total;
-    return <>
-      <motion.div layoutId={`seat-${id}`} transition={{ layout: { duration: .5, ease: [.22, 1, .36, 1] } }}>
-        <Avatar userId={id} avatar={member?.avatar} />
-      </motion.div>
-      <AnimatePresence>
-        {!member && deadlines[id] != null ? <Offline key="offline" until={deadlines[id]} /> :
-          !betting && <motion.span key="score" exit={{ opacity: 0, scale: .5 }}
-            layoutId={id === userId ? 'prediction' : undefined}
-            data-scored={!!result && collected === result && id === result.winner}
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-            transition={{ duration: .18, delay: reduce ? 0 : seats.indexOf(id) * .035, layout: { duration: .36 } }}
-            title={`${wins} won / ${bet} bet`} aria-label={`${wins} tricks won, bet ${bet}`}>{wins} / {bet}</motion.span>}
-      </AnimatePresence>
-    </>;
+    return {
+      avatar: member?.avatar,
+      offlineUntil: member ? undefined : deadlines[id],
+      showScore: !betting,
+      wins,
+      bet,
+      scored: !!result && collected === result && id === result.winner,
+      scoreDelay: reduce ? 0 : index * .035,
+    };
   };
 
   return (
@@ -100,7 +83,7 @@ export default function PlayerSeats({ name, winners }: { winners: string[]; name
       <PlayTable round={result?.round ?? round?.number ?? 0} champions={winners}
         seats={seats} sizes={result?.sizes ?? handSizes} userId={userId} trick={trick}
         trump={trump} active={highlighted} winner={result?.winner} reducedMotion={reduce}
-        onCollected={() => setCollected(result)} renderPlayer={renderPlayer} name={name}
+        onCollected={() => setCollected(result)} seatBadge={seatBadge} name={name}
         betting={betting} canBet={betting && seated && !submitted}
         betControls={betting && seated && (
           <NumberStepper id="bet-input" label="predicted tricks" disabled={submitted}

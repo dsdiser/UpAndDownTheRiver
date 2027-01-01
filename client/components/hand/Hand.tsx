@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback, useContext, useEffect } from 'react';
-import { useAtomValue } from 'jotai';
+import { atom, useAtomValue } from 'jotai';
 import styles from './Hand.module.css';
 import { Card } from '../card/Card';
 import {
@@ -21,21 +21,23 @@ function compareCards(a: CardFace, b: CardFace) {
   return suitOrder(a) - suitOrder(b) || cardRank(b) - cardRank(a);
 }
 
+const displayedHandAtom = atom(get => get(trickResultAtom)?.hand ?? get(playerHandAtom));
+const isMyTurnAtom = atom(get => !get(trickResultAtom) &&
+  get(gameStateAtom) === GameState.PlayingTricks && get(userAtom)?.id === get(activePlayerIdAtom));
+const requiredSuitAtom = atom(get => get(isMyTurnAtom)
+  ? requiredSuit(get(displayedHandAtom), get(currentTrickAtom))
+  : null);
+
 export const Hand: React.FC = () => {
   const { ref, isComponentVisible } = useComponentVisible(true);
-  const user = useAtomValue(userAtom);
-  const hand = useAtomValue(playerHandAtom);
-  const result = useAtomValue(trickResultAtom);
-  const playerHand = result?.hand ?? hand;
-  const activePlayerId = useAtomValue(activePlayerIdAtom);
-  const currentTrick = useAtomValue(currentTrickAtom);
+  const playerHand = useAtomValue(displayedHandAtom);
+  const isMyTurn = useAtomValue(isMyTurnAtom);
+  const required = useAtomValue(requiredSuitAtom);
   const send = useContext(WebsocketContext);
   const gameState = useAtomValue(gameStateAtom);
 
   const [hoveredCardIndex, setHoveredCardIndex] = useState<number | null>(null);
   const [selectedCardIndex, setSelectedCardIndex] = useState<number | null>(null);
-
-  const isMyTurn = !result && gameState === GameState.PlayingTricks && user?.id === activePlayerId;
 
   // Clear selection when clicking outside the hand
   useEffect(() => {
@@ -61,14 +63,13 @@ export const Hand: React.FC = () => {
   }, []);
 
   const cardStatuses = useMemo(() => {
-    const required = requiredSuit(playerHand, currentTrick);
     const disabled = gameState === GameState.Betting ? 'Cannot play cards during betting phase'
       : !isMyTurn ? "It's not your turn" : undefined;
     return (playerHand as CardFace[]).slice().sort(compareCards).map(card => {
       const reason = disabled ?? (required && cardSuit(card) !== required ? 'Must follow suit' : undefined);
       return { card, reason, canPlay: !reason };
     });
-  }, [playerHand, currentTrick, gameState, isMyTurn]);
+  }, [playerHand, required, gameState, isMyTurn]);
 
   const getCardImagePath = (cardFace: CardFace): string => {
     const card = allPlayingCards.find((c) => c.face === cardFace);
