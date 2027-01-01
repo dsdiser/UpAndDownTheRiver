@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Mesh, Plane, Program, Renderer } from 'ogl';
+import { Geometry, Mesh, Program, Renderer, type OGLRenderingContext } from 'ogl';
 import { useAtomValue } from 'jotai';
 import { reducedMotionAtom } from '../../state/motion';
 import { gameStateAtom } from '../../state/gameStateAtom';
@@ -16,7 +16,7 @@ function smoothStep(t: number) {
 }
 
 const vertex = /* glsl */ `
-  attribute vec3 position;
+  attribute vec2 position;
   uniform float aspect;
   uniform float time;
   varying vec2 surface;
@@ -70,8 +70,7 @@ const fragment = /* glsl */ `
   varying vec2 surface;
   varying vec3 swell;
 
-  float hash(vec2 point) {
-    vec3 p = fract(point.xyx * vec3(0.1031, 0.1030, 0.0973));
+  float hash(vec3 p) {
     p += dot(p, p.yzx + 33.33);
     return fract((p.x + p.y) * p.z);
   }
@@ -80,8 +79,12 @@ const fragment = /* glsl */ `
     vec2 cell = floor(point);
     vec2 f = fract(point);
     f = f*f*(3.0 - 2.0*f);
-    return mix(mix(hash(cell), hash(cell + vec2(1,0)), f.x),
-               mix(hash(cell + vec2(0,1)), hash(cell + vec2(1,1)), f.x), f.y);
+    // The four corners share just two lattice coordinates on each axis.
+    vec3 scale = vec3(0.1031, 0.1030, 0.0973);
+    vec3 low = fract(cell.xyx * scale);
+    vec3 high = fract((cell + 1.0).xyx * scale);
+    return mix(mix(hash(low), hash(vec3(high.x, low.y, high.z)), f.x),
+               mix(hash(vec3(low.x, high.y, low.z)), hash(high), f.x), f.y);
   }
 
   void main() {
@@ -90,7 +93,6 @@ const fragment = /* glsl */ `
     vec2 flow = p + vec2(0.028 * drift, 0.12 * swell.x + 0.022 * drift);
     float ripple = noise(flow * vec2(30.0, 60.0));
     float fleck = noise(flow * vec2(119.0, 185.0) + 2.5 * ripple);
-    float spray = noise(flow * vec2(245.0, 420.0) - time);
     float textureHeight = (drift - 0.5) * 0.14 + (ripple - 0.5) * 0.10
                         + (fleck - 0.5) * 0.055;
     float light = 0.36 + 2.3 * swell.x - 0.39 * swell.z - 0.16 * swell.y + textureHeight;
@@ -99,18 +101,56 @@ const fragment = /* glsl */ `
     water = mix(water, riverCurrent, smoothstep(0.32, 0.41, light));
     water = mix(water, riverCrest, smoothstep(0.62, 0.75, light));
 
-    // Break the ribbons along the ridge into trails of foam on the back slope.
-    float ridge = swell.z + textureHeight * 1.4;
-    float line = 1.0 - smoothstep(0.018, 0.095, abs(ridge));
     float crest = smoothstep(0.043, 0.13, swell.x + textureHeight * 0.26);
-    float bubbles = 0.48 * fleck + 0.32 * spray + 0.20 * ripple;
-    float froth = smoothstep(0.57, 0.71, bubbles + crest * 0.13 - abs(ridge) * 0.38);
-    float foam = crest * max(froth, line * (0.35 + bubbles));
-    water = mix(water, riverRipple, foam);
-    water = mix(water, riverSpray, foam * smoothstep(0.45, 0.7, bubbles));
+    // Away from the crests, foam is zero and the spray noise can't affect the color.
+    if (crest > 0.0) {
+      float spray = noise(flow * vec2(245.0, 420.0) - time);
+      float ridge = swell.z + textureHeight * 1.4;
+      float line = 1.0 - smoothstep(0.018, 0.095, abs(ridge));
+      float bubbles = 0.48 * fleck + 0.32 * spray + 0.20 * ripple;
+      float froth = smoothstep(0.57, 0.71, bubbles + crest * 0.13 - abs(ridge) * 0.38);
+      float foam = crest * max(froth, line * (0.35 + bubbles));
+      water = mix(water, riverRipple, foam);
+      water = mix(water, riverSpray, foam * smoothstep(0.45, 0.7, bubbles));
+    }
     gl_FragColor = vec4(water, 1.0);
   }
 `;
+
+function createRiverGeometry(gl: OGLRenderingContext) {
+  const columns = 215;
+  const rows = 281;
+  // The shader reads only x and y, and the grid fits in 16-bit indices.
+  const position = new Float32Array(columns * rows * 2);
+  const index = new Uint16Array((rows - 1) * (columns - 1) * 6);
+  const dx = 2 / (columns - 1);
+  const dy = 2.6 / (rows - 1);
+  let vertex = 0;
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      position[vertex++] = column * dx - 1;
+      position[vertex++] = -(row * dy - 1.3);
+    }
+  }
+
+  // Preserve the plane's triangle order where displaced rows overlap.
+  let offset = 0;
+  for (let row = 0; row < rows - 1; row++) {
+    const top = row * columns;
+    const bottom = top + columns;
+    for (let column = 0; column < columns - 1; column++) {
+      const topLeft = top + column;
+      const bottomLeft = bottom + column;
+      index[offset++] = topLeft;
+      index[offset++] = bottomLeft;
+      index[offset++] = topLeft + 1;
+      index[offset++] = bottomLeft;
+      index[offset++] = bottomLeft + 1;
+      index[offset++] = topLeft + 1;
+    }
+  }
+  return new Geometry(gl, { position: { size: 2, data: position }, index: { data: index } });
+}
 
 // Let the browser convert OKLab to sRGB once, outside the animation loop.
 function waterColors(container: HTMLElement) {
@@ -150,7 +190,7 @@ export default function RiverSurface() {
 
     const renderer = new Renderer({ canvas, dpr: Math.min(window.devicePixelRatio, 1.5) });
     const gl = renderer.gl;
-    const geometry = new Plane(gl, { width: 2, height: 2.6, widthSegments: 214, heightSegments: 280 });
+    const geometry = createRiverGeometry(gl);
     const uniforms = {
       ...waterColors(container), time: { value: 0 }, aspect: { value: 1 },
     };
