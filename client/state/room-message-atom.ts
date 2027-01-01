@@ -4,7 +4,6 @@ import { GameState } from '../types/gameState';
 import { applyHandMessage, applyHandSizeMessage } from '../hooks/websocket-hand-state';
 import { gameStateAtom } from './gameStateAtom';
 import { lobbyRoundCountAtom, roomMembersAtom, userAtom } from './userAtoms';
-import { pushIncomingAtom } from './websocketAtoms';
 import {
   activePlayerIdAtom,
   playerHandAtom,
@@ -139,5 +138,4 @@ export const applyRoomMessageAtom = atom(null, (get, set, parsedMessage: Incomin
       set(currentTrickAtom, turnMessage.trick);
       break;
   }
-  set(pushIncomingAtom, parsedMessage);
 });
