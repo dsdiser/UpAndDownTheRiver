@@ -4,7 +4,7 @@ import { useAtomValue } from 'jotai';
 import { userAtom } from '../../state/userAtoms';
 import styles from './AvatarOverlay.module.css';
 import { Avatar } from '../avatar/Avatar';
-import { DiscordSDK, Events } from '@discord/embedded-app-sdk';
+import type { DiscordSDK } from '@discord/embedded-app-sdk';
 
 type UserLike = {
   id: string;
@@ -80,17 +80,17 @@ export const AvatarOverlay: React.FC<AvatarOverlayProps> = ({ users, accessToken
       });
     };
 
-    discordSdk.subscribe(Events.SPEAKING_START, addActiveSpeaker, {
+    discordSdk.subscribe('SPEAKING_START', addActiveSpeaker, {
       channel_id: discordSdk.channelId,
     });
-    discordSdk.subscribe(Events.SPEAKING_STOP, removeActiveSpeaker, {
+    discordSdk.subscribe('SPEAKING_STOP', removeActiveSpeaker, {
       channel_id: discordSdk.channelId,
     });
     return () => {
-      discordSdk.unsubscribe(Events.SPEAKING_START, addActiveSpeaker, {
+      discordSdk.unsubscribe('SPEAKING_START', addActiveSpeaker, {
         channel_id: discordSdk.channelId,
       });
-      discordSdk.unsubscribe(Events.SPEAKING_STOP, removeActiveSpeaker, {
+      discordSdk.unsubscribe('SPEAKING_STOP', removeActiveSpeaker, {
         channel_id: discordSdk.channelId,
       });
     };

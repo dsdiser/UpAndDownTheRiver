@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
-import { DiscordSDK } from '@discord/embedded-app-sdk';
+import type { DiscordSDK } from '@discord/embedded-app-sdk';
 import LoadingScreen from '../components/loading-screen/LoadingScreen';
 import type { Auth, User } from '../types/user';
 import { useSetAtom } from 'jotai';
@@ -124,12 +124,21 @@ export const DiscordContextProvider: React.FC<ProviderProps> = ({
     async function init() {
       try {
         if (!clientId) throw new Error('Discord is unavailable');
-        sdkRef.current ??= new DiscordSDK(clientId);
-        await sdkRef.current.ready();
+        if (!sdkRef.current) {
+          const params = new URLSearchParams(window.location.search);
+          for (const key of ['frame_id', 'instance_id', 'platform']) {
+            if (!params.get(key)) throw new Error(`${key} query param is not defined`);
+          }
+          const { DiscordSDK } = await import('@discord/embedded-app-sdk');
+          if (!mounted) return;
+          sdkRef.current = new DiscordSDK(clientId);
+        }
+        const sdk = sdkRef.current;
+        await sdk.ready();
         if (!mounted) return;
 
         // Request an authorization code from the Discord client
-        const { code } = await sdkRef.current.commands.authorize({
+        const { code } = await sdk.commands.authorize({
           client_id: clientId,
           response_type: 'code',
           state: '',
@@ -159,7 +168,7 @@ export const DiscordContextProvider: React.FC<ProviderProps> = ({
         setAccessToken(token);
 
         // Authenticate the SDK with the returned access token so commands can be called
-        const auth = await sdkRef.current.commands.authenticate({
+        const auth = await sdk.commands.authenticate({
           access_token: token,
         });
         if (!mounted) return;

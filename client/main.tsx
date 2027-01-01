@@ -18,11 +18,20 @@ import RoomInput from './components/room-input/RoomInput';
 import SettingsMenu from './components/settings-menu/SettingsMenu';
 import HowToPlay from './components/how-to-play/HowToPlay';
 import MainMenu from './components/main-menu/MainMenu';
-import Game from './components/game/Game';
 import { preloadCardImages } from './types/cards';
 import { WebsocketContext } from './context/WebsocketContext';
 
 const inIframe = window.self !== window.top;
+let gameModule: Promise<typeof import('./components/game/Game')> | undefined;
+
+function loadGame() {
+  return gameModule ??= import('./components/game/Game').catch((error) => {
+    gameModule = undefined;
+    throw error;
+  });
+}
+
+const Game = React.lazy(loadGame);
 
 const App: React.FC = () => {
   const reduce = useAtomValue(reducedMotionAtom);
@@ -48,9 +57,21 @@ const RiverApp: React.FC = () => {
   const user = useAtomValue(userAtom);
   const roomMembers = useAtomValue(roomMembersAtom);
   const gameState = useAtomValue(gameStateAtom);
+  const inLobby = React.useDeferredValue(gameState === GameState.WaitingForPlayers);
   const [showHelp, setShowHelp] = React.useState(false);
   const openHelp = () => setShowHelp(true);
   const { send, connectionStatus, connectionError } = useWebsocket(instanceId);
+
+  React.useEffect(() => {
+    if (connectionStatus !== WebSocket.OPEN || gameState !== GameState.WaitingForPlayers) return;
+    // Give the enabled lobby a frame to paint before starting the game download.
+    let frame = window.requestAnimationFrame(() => {
+      frame = window.requestAnimationFrame(() => {
+        void loadGame().catch(() => { /* Retry if the game is opened after a failed preload. */ });
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [connectionStatus, gameState]);
 
   const debugOverlay = import.meta.env.DEV && !inIframe && (
     <DebugOverlay
@@ -85,7 +106,7 @@ const RiverApp: React.FC = () => {
       <RoomInput initialRoomId={instanceId} />
       <SettingsMenu showAbout={!inIframe} onHelp={openHelp} />
       {showHelp && <HowToPlay onClose={() => setShowHelp(false)} />}
-      {gameState === GameState.WaitingForPlayers && (
+      {inLobby && (
         <AvatarOverlay
           users={roomMembers.map((m) => ({ id: m.id, avatar: m.avatar }))}
           accessToken={accessToken}
@@ -93,13 +114,15 @@ const RiverApp: React.FC = () => {
         />
       )}
       <div className={appStyles.app}>
-        <AnimatePresence initial={false}>
-          {gameState === GameState.WaitingForPlayers ? (
-            <MainMenu key="lobby" onHelp={openHelp} isConnected={connectionStatus === WebSocket.OPEN} />
-          ) : (
-            <Game key="game" />
-          )}
-        </AnimatePresence>
+        <React.Suspense fallback={<LoadingScreen message="Connecting to room" />}>
+          <AnimatePresence initial={false}>
+            {inLobby ? (
+              <MainMenu key="lobby" onHelp={openHelp} isConnected={connectionStatus === WebSocket.OPEN} />
+            ) : (
+              <Game key="game" />
+            )}
+          </AnimatePresence>
+        </React.Suspense>
       </div>
     </WebsocketContext.Provider>
   );

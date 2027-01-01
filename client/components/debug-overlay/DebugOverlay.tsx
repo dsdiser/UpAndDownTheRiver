@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import styles from './DebugOverlay.module.css';
-import { DiscordSDK } from '@discord/embedded-app-sdk';
+import type { DiscordSDK } from '@discord/embedded-app-sdk';
 
 export default function DebugOverlay(props: {
   status: string;
