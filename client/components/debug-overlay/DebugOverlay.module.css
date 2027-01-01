@@ -64,6 +64,7 @@
 }
 
 .debugPre {
+  font-family: var(--font-mono);
   white-space: pre-wrap;
   max-height: 400px;
   overflow: auto;

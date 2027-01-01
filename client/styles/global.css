@@ -12,7 +12,9 @@
 }
 
 :root {
-  font-family: 'WarioWare Inc', 'Courier New', monospace;
+  --font-mono: 'JetBrains Mono', monospace;
+  --font-game: 'WarioWare Inc', var(--font-mono);
+  font-family: var(--font-game);
   color-scheme: dark;
   color: var(--river-foam);
   background-color: var(--river-depth);
@@ -35,7 +37,6 @@ a:hover {
 }
 
 body {
-  font-family: 'WarioWare Inc', 'Courier New', monospace;
   margin: 0;
   display: flex;
   place-items: center;

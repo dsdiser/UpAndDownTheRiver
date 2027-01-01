@@ -112,7 +112,7 @@ export default function PlayTable({ round, champions, seats, userId, sizes, tric
             </motion.div>
             {!betting && (
               <div className={styles.lead}>
-                Lead
+                Lead:
                 <strong>{leadSuit || 'Any suit'}</strong>
               </div>
             )}

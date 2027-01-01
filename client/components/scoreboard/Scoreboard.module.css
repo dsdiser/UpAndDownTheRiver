@@ -155,7 +155,7 @@
 }
 
 .table[data-final=true] td {
-  font: 700 16px system-ui, sans-serif;
+  font: 700 16px var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 .table[data-final=true] .roundCell span { font-weight: 500; }

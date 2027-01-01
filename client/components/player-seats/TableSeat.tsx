@@ -7,7 +7,7 @@ export type SeatBadge = {
   avatar?: string;
   offlineUntil?: number;
   wins: number;
-  bet: number | '–';
+  bet: number | '-';
   scored: boolean;
   scoreDelay: number;
 };
@@ -36,7 +36,7 @@ function Offline({ until }: { until: number }) {
     return () => window.clearInterval(timer);
   }, [until]);
   const seconds = Math.ceil((until - now) / 1000);
-  return <strong>{seconds > 0 ? `Offline · ${seconds}s` : 'Auto play'}</strong>;
+  return <strong>{seconds > 0 ? `Offline - ${seconds}s` : 'Auto play'}</strong>;
 }
 
 const Backs = memo(function Backs({ count, x, y }: { count: number; x: number; y: number }) {
@@ -60,7 +60,7 @@ export default memo(function TableSeat({
   id, label, local, x, y, round, cardCount, champion, active, betting, winner,
   avatar, offlineUntil, wins, bet, scored, scoreDelay,
 }: TableSeatProps) {
-  const showBet = betting && bet !== '–';
+  const showBet = betting && bet !== '-';
   return (
     <div className={styles.seat} style={{ left: `${50 + x}%`, top: `${50 + y}%` }}
       role="group" aria-label={betting && active ? `${label}, betting turn` : label}

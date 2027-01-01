@@ -10,7 +10,7 @@
   background: var(--river-panel);
   padding: 6px 12px;
   border-radius: 10px;
-  font: 13px/1.4 system-ui, sans-serif;
+  font: 13px/1.4 var(--font-game);
   max-width: 510px;
 }
 .notice button { margin-left: 8px; }

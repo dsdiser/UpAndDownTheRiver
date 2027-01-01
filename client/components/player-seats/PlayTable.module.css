@@ -59,7 +59,7 @@
 .badge span, .badge strong {
   margin-top: -5px;
   padding: 2px 6px;
-  font: 800 14px/1.15 monospace;
+  font: 800 14px/1.15 var(--font-game);
   white-space: nowrap;
   background: var(--river-depth);
   box-shadow: 0 3px 0 var(--river-shadow);
@@ -152,7 +152,7 @@
   text-align: center;
   text-transform: uppercase;
   color: var(--river-spray);
-  font: bold clamp(8px, 2.5cqh, 11px) system-ui, sans-serif;
+  font: bold clamp(8px, 2.5cqh, 11px) var(--font-game);
   letter-spacing: .07em;
 }
 .lead strong {
@@ -186,7 +186,7 @@
   bottom: calc(100% + 10px);
   left: 50%;
   transform: translateX(-50%);
-  font: bold 10px system-ui, sans-serif;
+  font: bold 10px var(--font-game);
   text-transform: uppercase;
   letter-spacing: .07em;
   white-space: nowrap;

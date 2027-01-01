@@ -2,7 +2,7 @@
  * By Oskar Wickström
  * Licensed under the MIT License (https://github.com/owickstrom/the-monospace-web/blob/main/LICENSE.md)
  **/
-@import url('https://fonts.cdnfonts.com/css/jetbrains-mono-2');
+@import url('../fonts/jetbrains-mono.css');
 
 :root {
   --font-family: 'JetBrains Mono', monospace;

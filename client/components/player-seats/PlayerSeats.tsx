@@ -60,7 +60,7 @@ export default function PlayerSeats({ name, winners }: { winners: string[]; name
   const highlighted = result ? (collected === result ? result.winner : null) : ended ? null : active;
   const seatBadge = (id: string, index: number): SeatBadge => {
     const member = members.find(m => m.id === id);
-    const bet = (result?.bets ?? bets)[id] ?? '–';
+    const bet = (result?.bets ?? bets)[id] ?? '-';
     // The server already counted the trick. Reveal it when the pile lands.
     const total = (result?.won ?? won)[id] ?? 0;
     const wins = result?.winner === id && result !== collected ? Math.max(0, total - 1) : total;
