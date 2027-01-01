@@ -164,7 +164,7 @@
   font-size: 1.18em;
   color: var(--river-foam);
 }
-.play { position: relative; width: var(--card); aspect-ratio: 5 / 7; }
+.play { position: relative; width: calc(var(--card) * 1.25); aspect-ratio: 5 / 7; }
 .play, .reference { grid-area: 1 / 1; }
 .spot {
   position: relative;
@@ -191,8 +191,6 @@
   position: absolute;
   inset: 0;
   /* Scale the collected cards around the winning card, wherever it was played. */
-  --played-x: calc(var(--winner-x) * .61);
-  --played-y: calc(var(--winner-y) * .61);
   transform-origin: calc(50% + var(--played-x)) calc(50% + var(--played-y));
   --winner: translate(calc(var(--winner-x) - var(--played-x)), calc(var(--winner-y) - var(--played-y)));
   --avatar-offset: 0px, -7px;
@@ -210,7 +208,7 @@
 .toss {
   position: absolute;
   inset: 0;
-  transform: translate(calc(var(--seat-x) * .61), calc(var(--seat-y) * .61));
+  transform: translate(var(--card-x), var(--card-y));
 }
 .toss[data-winning=true] { z-index: 1; }
 .toss[data-winning=true] img {
@@ -226,7 +224,7 @@
   }
   .toss[data-local=false] img { animation: deal .32s ease-out both; }
   @keyframes deal {
-    from { transform: translate(calc(var(--seat-x) * .39), calc(var(--seat-y) * .39 - var(--icon))) rotate(-18deg) scale(.6); }
+    from { transform: translate(calc(var(--seat-x) - var(--card-x)), calc(var(--seat-y) - var(--card-y) - var(--icon))) rotate(-18deg) scale(.6); }
     78% { transform: scale(1.08) rotate(3deg); }
   }
   .play[data-complete=true] .toss { animation: gather .35s .55s cubic-bezier(.5,0,.2,1) forwards; }

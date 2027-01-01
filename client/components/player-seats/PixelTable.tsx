@@ -1,8 +1,16 @@
 import { useEffect, useRef } from 'react';
 import styles from './PlayTable.module.css';
 
+export type FeltBounds = {
+  width: number;
+  height: number;
+  centerOffsetY: number;
+  radiusX: number;
+  radiusY: number;
+};
+
 // Draw in integer scanlines so the rim steps stay crisp in either orientation.
-function drawTable(canvas: HTMLCanvasElement) {
+function drawTable(canvas: HTMLCanvasElement): FeltBounds | null {
   const palette = getComputedStyle(canvas);
   const shadowSpace = parseFloat(palette.getPropertyValue('--table-shadow-space'));
   const tableHeight = canvas.clientHeight - shadowSpace;
@@ -11,7 +19,7 @@ function drawTable(canvas: HTMLCanvasElement) {
   const h = Math.round(tableHeight / pixel);
   canvas.height = Math.round(canvas.clientHeight / pixel);
   const ctx = canvas.getContext('2d');
-  if (!ctx || Math.min(w, h) < 32) return;
+  if (!ctx || Math.min(w, h) < 32) return null;
 
   const depth = Math.min(12, Math.max(6, Math.round(Math.min(w, h) / 12)));
   const topHeight = h - depth;
@@ -73,16 +81,30 @@ function drawTable(canvas: HTMLCanvasElement) {
       if (radiusSquared >= 48 && radiusSquared < 64) pattern.fillRect(x, y, 1, 1);
     }
   }
-  oval(15, 2, ctx.createPattern(tile, 'repeat') ?? color('felt'));
+  const feltInset = 15;
+  const feltDrop = 2;
+  oval(feltInset, feltDrop, ctx.createPattern(tile, 'repeat') ?? color('felt'));
+
+  // Allow one bitmap pixel for the rounding of the stepped edge.
+  const inset = Math.round(feltInset * rimScale) + 1;
+  const scaleX = canvas.clientWidth / w;
+  const scaleY = canvas.clientHeight / canvas.height;
+  return {
+    width: canvas.clientWidth,
+    height: tableHeight,
+    centerOffsetY: (cy + feltDrop) * scaleY - tableHeight / 2,
+    radiusX: (cx - inset) * scaleX,
+    radiusY: (cy - inset) * scaleY,
+  };
 }
 
-export default function PixelTable() {
+export default function PixelTable({ onFeltResize }: { onFeltResize: (felt: FeltBounds | null) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current!;
-    const observer = new ResizeObserver(() => drawTable(canvas));
+    const observer = new ResizeObserver(() => onFeltResize(drawTable(canvas)));
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, []);
+  }, [onFeltResize]);
   return <canvas ref={ref} className={styles.felt} aria-hidden="true" />;
 }
