@@ -61,8 +61,9 @@ export function ScoreTable({ final = false }: { final?: boolean }) {
           {final && <th scope="col" className={styles.rank}>Rank</th>}
           <th scope="col" className={styles.player} aria-label="Player names">{final && 'Player'}</th>
           {roundNumbers.map((roundNumber) => (
-            <th scope="col" key={roundNumber}>
-              <span className={styles.roundHeader}>Round {roundNumber}</span>
+            <th scope="col" key={roundNumber} aria-label={`Round ${roundNumber}`}
+              className={roundNumber > 1 ? styles.compactRound : undefined}>
+              <span className={styles.roundHeader}>{roundNumber === 1 ? 'Round 1' : roundNumber}</span>
             </th>
           ))}
           <th scope="col" className={styles.totalHeader}>Total</th>
@@ -82,7 +83,7 @@ export function ScoreTable({ final = false }: { final?: boolean }) {
                 const result = historyByRound.get(roundNumber)?.[id];
                 const bet = result?.bet ?? (!final && roundNumber === gameRound?.number ? playerBets[id] : null);
                 return (
-                  <td key={roundNumber}>
+                  <td key={roundNumber} className={roundNumber > 1 ? styles.compactRound : undefined}>
                     <div className={styles.roundCell}>
                       <strong>{result?.roundPoints ?? '—'}</strong>
                       {bet != null && <span>{bet}</span>}
